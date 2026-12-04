@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#050814">
+<title>Vazio Estelar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: console de bordo de uma nave — tenso, luminoso, legível em combate.
+   IDEA: o jogo roda dentro de um painel de cockpit; menus são telas de holograma.
+   PICTURE: a própria arena 3D (estação orbital sobre um planeta anelado) ocupa tudo.
+   COLOUR and TYPE: vácuo #050814, ciano de instrumento #5ce1ff, laranja de alerta #ff7a2f; cores dos elementos só nos efeitos. Chakra Petch + Barlow.
+   LAYOUT: tela cheia; status em cima à esquerda, barra de habilidades embaixo ao centro, painéis como sobreposições roláveis. */
+:root{color-scheme:dark;--bg:#050814;--ink:#e6eeff;--dim:#8a9bc0;--line:#24375c;--cyan:#5ce1ff;--warn:#ff7a2f;--panel:rgba(9,15,32,.92)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow:hidden}
+h1,h2,h3,b,strong,.hab b,button{font-family:"Chakra Petch",Barlow,sans-serif}
+#jogo{position:fixed;inset:0}
+#jogo canvas{display:block;cursor:crosshair}
+#numeros{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.num{position:absolute;left:0;top:0;font:700 15px "Chakra Petch",sans-serif;text-shadow:0 2px 4px #000;white-space:nowrap}
+.num.g{font-size:21px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+
+/* HUD */
+#hud{position:absolute;inset:0;pointer-events:none}
+.status{position:absolute;top:14px;left:14px;width:min(320px,calc(100% - 28px));background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.status h2{margin:0;font-size:17px;line-height:1.2}
+.status .sub{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--dim);font-size:13px;margin:2px 0 8px}
+.medidor{position:relative;height:16px;background:#0b1224;border-radius:4px;overflow:hidden;margin-top:6px}
+.medidor i{position:absolute;inset:0 auto 0 0;transition:width .12s}
+.medidor span{position:relative;display:block;text-align:center;font-size:12px;line-height:16px;font-weight:600;text-shadow:0 1px 2px #000}
+#vida{background:linear-gradient(#ff5d7a,#c42a4a)}#escudo{background:rgba(127,216,255,.55)}
+#energia{background:linear-gradient(#5ce1ff,#1e86c9)}
+.xp{height:5px;background:#0b1224;border-radius:3px;margin-top:8px;overflow:hidden}#xp{display:block;height:100%;background:#ffe45c}
+.topo-dir{position:absolute;top:14px;right:14px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.topo-dir>button{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-height:44px}
+.topo-dir>button:hover{border-color:var(--cyan)}
+body[data-fase=masmorra] #btn-andares{display:none}
+#mapa{width:190px;height:190px;background:rgba(5,8,20,.78);border:1px solid var(--line);border-radius:10px}
+#mapa[hidden]{display:none}
+#interacao{pointer-events:auto;position:absolute;left:50%;bottom:112px;transform:translateX(-50%);background:var(--panel);border:1px solid #ffb43d;border-radius:10px;padding:8px 16px;font-weight:600;min-height:44px;animation:entra .2s}
+#interacao[hidden]{display:none}
+#interacao:disabled{border-color:#ff6b81;color:#ffb0bd;cursor:default}
+#interacao kbd,.controles kbd{font:700 12px "Chakra Petch";border:1px solid currentColor;border-radius:4px;padding:1px 6px;margin-right:4px}
+#barra{pointer-events:auto;position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px;max-width:calc(100% - 20px)}
+.hab{position:relative;width:96px;height:78px;background:var(--panel);border:1px solid var(--line);border-bottom:3px solid var(--c,#333);border-radius:10px;padding:6px;text-align:left;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}
+.hab b{font-size:18px;color:var(--c,var(--dim))}
+.hab span{font-size:12px;line-height:1.15;color:var(--ink)}
+.hab .cd{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);pointer-events:none}
+.hab.sem span{color:#ff8f8f}
+.hab.vazio{opacity:.55;border-style:dashed}.hab.vazio span{color:var(--dim)}
+.dica{position:absolute;left:14px;bottom:14px;color:var(--dim);font-size:13px;max-width:220px}
+#avisos{position:absolute;top:16px;left:50%;transform:translateX(-50%);display:grid;gap:6px;justify-items:center;width:min(440px,60%)}
+.aviso{background:var(--panel);border:1px solid var(--cyan);border-radius:8px;padding:6px 14px;font-weight:600;text-align:center;animation:entra .25s}
+.aviso.ruim{border-color:var(--warn);color:#ffc29e}
+@keyframes entra{from{opacity:0;transform:translateY(-6px)}}
+#tip{position:absolute;width:300px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;pointer-events:none;z-index:5}
+
+/* efeitos de habilidade */
+.ef-hab{padding:2px 0}
+.ef-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.ef-top small{color:var(--dim);font-size:13px;white-space:nowrap}
+.ef-hab p{margin:2px 0 6px;color:var(--dim);font-size:14px}
+.ef-hab ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.ef-hab li{display:grid;grid-template-columns:1fr 46px 50px auto;gap:6px;align-items:center;font-size:14px}
+.chip{color:var(--c);font-weight:600}
+.chip::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
+.pct,.int{text-align:right;font-variant-numeric:tabular-nums}
+.ef-hab em{font-style:normal;font-size:12px;background:var(--c);color:#050814;border-radius:4px;padding:0 6px;font-weight:700}
+.ef-hab li small{font-size:12px;color:var(--dim)}
+
+/* telas sobrepostas */
+.tela{position:absolute;inset:0;display:grid;place-items:center;padding:20px;overflow:auto;background:radial-gradient(ellipse at 50% 30%,rgba(20,30,70,.55),rgba(3,5,13,.92))}
+.tela[hidden],#hud[hidden],#tip[hidden],.mini[hidden]{display:none}
+.caixa{width:min(1180px,100%);margin:auto}
+.caixa>h1{font-size:clamp(36px,6vw,64px);line-height:1.05;margin:0;letter-spacing:.02em;text-wrap:balance}
+.caixa>h1 span{color:var(--cyan)}
+.lede{color:var(--dim);max-width:62ch;margin:8px 0 22px}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.carta{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:12px;padding:14px;text-align:left;display:flex;flex-direction:column;gap:6px;transition:transform .15s,border-color .15s}
+.carta:hover{transform:translateY(-3px);border-color:var(--c)}
+.carta h3{margin:0;font-size:21px;color:var(--c)}
+.carta small{color:var(--dim)}
+.carta ul{list-style:none;padding:0;margin:4px 0;font-size:14px;display:grid;gap:2px}
+.carta p{margin:0;font-size:14px}
+.tags{color:var(--dim);font-size:13px!important;margin-top:auto!important}
+.controles{margin-top:18px;color:var(--dim);font-size:14px}
+.controles kbd{font:600 12px "Chakra Petch";border:1px solid var(--line);border-radius:4px;padding:1px 6px;color:var(--ink)}
+
+/* painel do personagem */
+#painel{place-items:start center}
+#painel,#fusao{background:rgba(3,5,13,.97)}
+.cab{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.cab h2{margin:0;font-size:clamp(22px,3vw,32px);line-height:1.1}
+#fechar{white-space:nowrap;background:transparent;border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 16px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1.1fr);gap:14px}
+.col{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.col h3{margin:0 0 8px;font-size:16px;color:var(--cyan)}
+.col h3:not(:first-child){margin-top:16px}
+.col>p{margin:0 0 8px;color:var(--dim);font-size:14px}
+#p-stats{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;font-size:14px}
+#p-stats li{display:flex;justify-content:space-between;border-bottom:1px solid #16223b}
+#p-afin{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+#p-afin li{display:grid;grid-template-columns:96px 1fr 30px;gap:8px;align-items:center;font-size:14px}
+#p-afin small{display:block;color:var(--dim);font-size:12px;line-height:1}
+#p-afin b{text-align:right}
+.bar{position:relative;height:8px;background:#0b1224;border-radius:4px}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--c);border-radius:4px}
+.bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff6}
+#p-efeitos{display:grid;gap:10px}
+#p-efeitos .ef-hab{border-top:1px solid #16223b;padding-top:8px}
+#p-reacoes{margin:0;padding-left:18px;font-size:14px;color:var(--dim)}
+#p-reacoes strong{color:#ff9cf0}
+.itens{display:grid;gap:8px}
+#p-inv{max-height:62vh;overflow:auto;padding-right:4px}
+.item{border:1px solid var(--line);border-left:4px solid var(--r,#333);border-radius:8px;padding:8px 10px;background:#0a1122}
+.item.vazio{opacity:.5;display:flex;justify-content:space-between}
+.i-top strong{color:var(--r);font-size:15px;display:block;line-height:1.2}
+.i-top small{color:var(--dim);font-size:12px}
+.afx{list-style:none;padding:0;margin:4px 0;font-size:13px}
+.afx small{color:var(--dim)}
+.up{color:#5cffb0;font-style:normal}.dn{color:#ff6b81;font-style:normal}
+.acoes{display:flex;gap:6px}
+.mini{background:#13203d;border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-height:36px;font-size:13px}
+.mini:hover{border-color:var(--cyan)}.mini.fraco{background:transparent;color:var(--dim)}
+.vazio-txt{color:var(--dim);font-size:14px}
+.botao{background:var(--cyan);color:#050814;border:0;border-radius:10px;padding:12px 26px;font-weight:700;font-size:17px;min-height:44px}
+
+
+/* menu com vitrine 3D: título em cima, cartas embaixo, personagens no meio */
+#menu{background:linear-gradient(rgba(3,5,13,.85),transparent 22%,transparent 52%,rgba(3,5,13,.92) 66%);place-items:stretch;padding:18px}
+#menu .caixa{display:flex;flex-direction:column;justify-content:space-between;min-height:100%;gap:12px}
+#menu .lede{margin-bottom:0}
+#classes{grid-template-columns:repeat(5,minmax(0,1fr))}
+#classes .carta{padding:10px 12px}#classes .carta h3{font-size:19px}
+@media(max-width:900px){#classes{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}#classes .carta{flex:0 0 200px;scroll-snap-align:start}}
+/* elevador */
+#elevador{background:linear-gradient(90deg,transparent 0,transparent 40%,rgba(3,5,13,.94) 58%);place-items:stretch;padding:18px}
+.elev{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,600px);gap:20px;min-height:100%}
+.elev-lista{display:flex;flex-direction:column;gap:10px}
+.elev-lista h1{font-size:clamp(30px,4vw,44px);margin:0;line-height:1.05}.elev-lista h1 span{color:var(--cyan)}
+.ficha{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.ficha strong{display:block;font-size:17px}.ficha small{color:var(--dim)}
+.ficha .xp{width:180px}
+#andares{display:grid;gap:8px}
+.andar{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:10px;padding:10px 12px}
+.andar:not(:disabled):hover{border-color:var(--c)}
+.andar:disabled{opacity:.45;cursor:not-allowed}
+.num-andar{font:700 26px "Chakra Petch";color:var(--c);text-align:center}
+.a-info strong{display:block;font-size:17px;line-height:1.2}.a-info small{color:var(--dim);font-size:13px}
+.a-desc{display:block;font-size:14px;color:#c4cfe8;margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.chip-el{font-size:12px;border:1px solid var(--c);color:var(--c);border-radius:20px;padding:0 8px;white-space:nowrap}
+.chip-el.res{border-style:dashed;opacity:.85}
+.a-estado{font:600 13px "Chakra Petch";color:var(--c);text-align:right;max-width:110px}
+.andar.feito .a-estado{color:#5cffb0}
+@media(max-width:900px){#elevador{background:linear-gradient(transparent 0,transparent 30%,rgba(3,5,13,.95) 45%)}.elev{grid-template-columns:1fr}.elev>div:first-child{min-height:34vh}}
+#a-mods{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+#chefe{position:absolute;top:64px;left:50%;transform:translateX(-50%);width:min(460px,60%);text-align:center}
+#chefe[hidden]{display:none}
+#chefe strong{font-size:15px;text-shadow:0 2px 4px #000}
+#chefe .medidor{height:10px}#chefe-vida{background:linear-gradient(#ff5d7a,#a0203a)}
+.fq{color:#5cffb0}.chip small{font-size:11px;color:var(--dim)}
+.botoes{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.botao.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
+#fim{background:rgba(3,5,13,.88)}
+
+/* abas do painel */
+.cab small{color:var(--dim)}
+#abas{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}
+#abas button{flex-shrink:0;background:transparent;border:0;border-bottom:3px solid transparent;padding:10px 14px;min-height:44px;color:var(--dim);white-space:nowrap}
+#abas button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--cyan)}
+.aba[hidden]{display:none!important}
+#aba-equip{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,.95fr);gap:14px;align-items:start}
+.cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;align-items:start}
+/* boneco com espaços visuais */
+.boneco{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,1.05fr) minmax(0,1fr);gap:10px;align-items:start}
+.slots{display:grid;gap:8px}
+.slot{display:grid;grid-template-columns:40px minmax(0,1fr);gap:8px;align-items:center;text-align:left;background:#0a1122;border:1px solid var(--line);border-left:4px solid var(--r);border-radius:10px;padding:6px 8px;min-height:62px}
+.slot:hover,.slot.sel{border-color:var(--r);background:#111b33}
+.slot.sel{box-shadow:0 0 0 1px var(--r)}
+.slot.livre{border-style:dashed;border-left-style:solid;opacity:.75}
+.slot .ico,.carta-item .ico,.linha-venda .ico{width:40px;height:40px;display:grid;place-items:center;border-radius:8px;background:#060b18;border:1px solid #1b2a4a}
+.slot .ico svg,.carta-item .ico svg,.linha-venda .ico svg{width:26px;height:26px}
+.s-txt small{display:block;color:var(--dim);font-size:11px;line-height:1.1;text-transform:uppercase;letter-spacing:.04em}
+.s-txt b{display:block;font-size:13px;line-height:1.15;color:var(--r);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.slot.livre .s-txt b{color:var(--dim)}
+.s-txt i{font-style:normal;font-size:11px;color:var(--dim)}
+.centro{display:flex;flex-direction:column;gap:8px}
+.vaga-preview{position:relative}
+canvas.previa{display:block;width:100%;aspect-ratio:3/4.2;border-radius:10px;background:radial-gradient(ellipse at 50% 70%,#1a2a55,#060a18 70%);cursor:grab;touch-action:none}
+#aba-aparencia canvas.previa,#aba-modelo canvas.previa{max-height:62vh}
+#mini-stats{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;font-size:12px}
+#mini-stats span{display:flex;justify-content:space-between;border-bottom:1px solid #16223b}#mini-stats small{color:var(--dim)}
+#mini-conj{display:flex;flex-wrap:wrap;gap:4px}
+.cj{font-size:12px;border:1px dashed var(--c);color:var(--c);border-radius:20px;padding:0 8px;opacity:.7}.cj.on{border-style:solid;opacity:1}
+/* inventário em grade */
+#filtros{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.filtro{display:flex;align-items:center;gap:3px;background:#0a1122;border:1px solid var(--line);border-radius:6px;padding:3px 7px;min-height:32px;font-size:13px}
+.filtro svg{width:18px;height:18px}.filtro small{color:var(--dim);font-size:11px}
+.filtro[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan)}
+#p-inv{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px}
+.tile{position:relative;aspect-ratio:1;background:#0a1122;border:1px solid var(--line);border-bottom:3px solid var(--r);border-radius:8px;display:grid;place-items:center;padding:6px}
+.tile svg{width:70%;height:70%}
+.tile:hover,.tile.sel{border-color:var(--r);background:#111b33}.tile.sel{box-shadow:0 0 0 2px var(--r)}
+.tile small{position:absolute;left:4px;bottom:1px;font-size:10px;color:var(--dim)}
+.tile i{position:absolute;right:3px;top:1px;font-size:11px;font-style:normal}
+.tile u{position:absolute;left:4px;top:1px;font-size:10px;text-decoration:none;color:#ffe45c}
+.tile.vaga{border-style:dashed;border-bottom-width:1px;opacity:.35}
+/* cartão de item */
+#p-detalhe h3 small{color:var(--dim);font-weight:400;font-size:12px}
+.sub-det{margin-top:14px!important}
+.carta-item{border:1px solid var(--line);border-top:3px solid var(--r);border-radius:10px;padding:10px;background:#0a1122}
+.ci-top{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;align-items:center;margin-bottom:6px}
+.ci-top strong{display:block;color:var(--r);line-height:1.2}.ci-top small{color:var(--dim);font-size:12px}
+.linhas{list-style:none;margin:0;padding:0;font-size:14px}
+.linhas li{display:grid;grid-template-columns:minmax(0,1fr) auto 62px;gap:6px;border-bottom:1px solid #16223b;padding:1px 0}
+.linhas b{font-variant-numeric:tabular-nums}.linhas em{font-style:normal;font-size:12px;text-align:right}
+.linhas .chip small{color:var(--dim);font-weight:400;font-size:11px}
+.afl{margin-top:4px}
+.conj{margin-top:8px;border:1px solid var(--c);border-radius:8px;padding:6px 8px;font-size:13px}
+.conj b{color:var(--c)}.conj small{color:var(--dim)}
+.conj ul,.conjs ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:2px}
+.conj li,.conjs ul li{color:var(--dim);font-size:13px}.conj li.on,.conjs ul li.on{color:var(--ink)}
+.conj li span,.conjs ul li span{display:inline-block;min-width:54px;font:600 12px "Chakra Petch";color:var(--c)}
+.bonus{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;font-size:13px}
+.bonus b{color:#ffb43d}
+.valor{margin:8px 0 6px;font-size:13px;color:var(--dim)}
+.mini.prim{background:var(--cyan);color:#050814;border-color:var(--cyan);font-weight:700}
+.mini:disabled{opacity:.45;cursor:not-allowed}
+.dica-det p{font-size:14px;color:var(--dim)}
+/* aba atributos */
+.conjs{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.conjs>li{border:1px solid var(--line);border-left:3px solid var(--c);border-radius:8px;padding:6px 8px;font-size:14px}
+.conjs>li b{color:var(--c)}.conjs>li small{color:var(--dim)}.conjs>li.apagado{opacity:.55}
+#p-reacoes{list-style:none;padding:0;display:grid;gap:8px}
+#p-reacoes li{border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+#p-reacoes li.on{border-color:#ff9cf0}
+#p-reacoes em{display:inline-block;margin-top:2px;font-style:normal;font-size:12px;background:#ff9cf0;color:#050814;border-radius:4px;padding:0 6px;font-weight:700}
+#p-reacoes small{color:var(--dim)}
+/* aparência e modelo */
+.ap-grade{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ap-grade label,.ap-cores label{display:grid;gap:4px;font-size:13px;color:var(--dim)}
+select{font:inherit;color:var(--ink);background:#0a1122;border:1px solid var(--line);border-radius:6px;padding:8px;min-height:40px}
+.ap-cores{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:10px;margin:14px 0}
+.ap-cores label{justify-items:center;text-align:center}
+input[type=color]{width:48px;height:40px;border:1px solid var(--line);border-radius:8px;background:#0a1122;padding:2px;cursor:pointer}
+.ap-acc{border:1px solid var(--line);border-radius:8px;display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 14px;font-size:14px}
+.ap-acc legend{color:var(--dim);font-size:13px;padding:0 4px}
+.aviso-ap{border:1px solid var(--warn);border-radius:8px;padding:8px;color:#ffc29e;font-size:14px}
+.arquivo{display:inline-block;position:relative}
+.arquivo input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.arquivo span{display:inline-block;background:var(--cyan);color:#050814;border-radius:8px;padding:10px 18px;font:700 15px "Chakra Petch"}
+.arquivo:focus-within span{outline:2px solid #fff;outline-offset:2px}
+.mod-ok{margin-top:12px;border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:8px}
+.mod-ok ul{margin:0;padding-left:18px;font-size:14px;color:var(--dim)}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px}
+.nota{font-size:13px;color:var(--dim)}
+#mod-erro{font-size:14px}
+/* loja */
+#loja,#bau{background:rgba(3,5,13,.95);place-items:start center}
+.cab-col{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.cab-col h3{margin:0!important}
+.grade-itens{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.grade-itens .acoes{align-items:center;flex-wrap:wrap;margin-top:8px;font-size:13px}
+#l-inv{display:grid;gap:6px;max-height:64vh;overflow:auto;padding-right:4px}
+.linha-venda{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--line);border-left:3px solid var(--r);border-radius:8px;padding:5px 8px;background:#0a1122}
+.lv-txt b{display:block;color:var(--r);font-size:14px;line-height:1.2}.lv-txt small{color:var(--dim);font-size:12px}
+.loja{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+/* baú */
+.bau{text-align:center;max-width:980px}
+#b-itens{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;text-align:left;margin:16px 0}
+.b-item{position:relative;animation:revela .45s ease-out}
+.b-item.premio .carta-item{box-shadow:0 0 0 2px var(--r),0 0 28px color-mix(in srgb,var(--r) 55%,transparent)}
+.selo{position:absolute;top:-10px;right:10px;background:var(--r);color:#050814;font:700 11px "Chakra Petch";border-radius:4px;padding:1px 8px;z-index:1}
+@keyframes revela{from{opacity:0;transform:translateY(10px) scale(.96)}}
+#b-cred{color:#ffb43d}
+@media(max-width:1100px){#aba-equip{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}#aba-equip>.col:last-child{grid-column:1/-1}}
+@media(max-width:900px){#aba-equip,.cols2,.loja{grid-template-columns:1fr}.boneco{grid-template-columns:1fr 1fr}.boneco .centro{grid-column:1/-1;order:-1;max-width:260px;margin:auto}canvas.previa{max-height:42vh}#mapa{width:130px;height:130px}}
+@media(max-width:900px){.cols{grid-template-columns:1fr}}
+@media(max-width:600px){
+  .hab{width:74px;height:66px}.hab span{font-size:11px}
+  .dica{display:none}
+  .status{width:calc(100% - 120px)}
+  #avisos{top:30%;width:90%}
+}
+/* controles de toque (aparecem ao usar o dedo) */
+#toque{display:none}
+body[data-toque] #toque{display:block}
+#jogo canvas{touch-action:none}
+#joy,#btn-atq,#barra,#interacao{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+#joy{pointer-events:auto;position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:rgba(9,15,32,.55);border:2px solid rgba(92,225,255,.45)}
+#joy-pino{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:rgba(92,225,255,.45);border:2px solid var(--cyan);pointer-events:none}
+#btn-atq{pointer-events:auto;position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));width:96px;height:96px;border-radius:50%;background:rgba(255,122,47,.22);border:2px solid var(--warn);font-weight:700;color:#ffd9c2}
+#btn-atq.on{background:rgba(255,122,47,.6)}
+body[data-fase=lobby] #btn-atq{display:none}
+body[data-toque] #barra{left:auto;right:max(14px,env(safe-area-inset-right));bottom:132px;transform:none;flex-direction:column;gap:6px}
+body[data-toque] .hab{width:88px;height:52px;padding:4px 7px}
+body[data-toque] .hab b{font-size:14px}body[data-toque] .hab span{font-size:11px}
+body[data-toque] .hab.vazio,body[data-toque] .dica,body[data-toque] #tip{display:none}
+body[data-toque][data-fase=lobby] #barra{display:none}
+body[data-toque] #interacao{bottom:auto;top:58%}
+body:not([data-toque]) #btn-tela{display:none}
+body[data-toque] .tecla{display:none}
+@media(max-width:600px){.topo-dir{max-width:118px}.topo-dir>button{font-size:13px;padding:6px 10px;min-height:40px;text-align:center}#mapa{width:118px;height:118px}.status{width:calc(100% - 150px)}.status .sub{font-size:12px}}
+@media(orientation:landscape) and (max-height:520px){
+  body[data-toque] #barra{flex-direction:row;bottom:max(22px,env(safe-area-inset-bottom));right:130px}
+  body[data-toque] #interacao{top:auto;bottom:170px}
+  #mapa{width:96px;height:96px}
+  .status{padding:8px 10px}.status h2{font-size:15px}
+}
+@media(prefers-reduced-motion:reduce){.carta,.aviso,.b-item,#interacao{transition:none;animation:none}}
+</style>
+</head>
+<body>
+<div id="jogo">
+  <div id="numeros"></div>
+
+  <div id="hud" hidden>
+    <div class="status">
+      <h2 id="titulo-classe">—</h2>
+      <div class="sub"><span id="nivel">Nível 1</span><span id="creditos">₢ 0</span><span id="onda"></span></div>
+      <div class="medidor"><i id="vida"></i><i id="escudo"></i><span id="txt-vida"></span></div>
+      <div class="medidor"><i id="energia"></i><span id="txt-energia"></span></div>
+      <div class="xp"><i id="xp"></i></div>
+      <div id="a-mods"></div>
+    </div>
+    <div id="chefe" hidden><strong id="chefe-nome"></strong><div class="medidor"><i id="chefe-vida"></i></div></div>
+    <div class="topo-dir"><button id="btn-painel">Personagem · <span id="inv-cont">0</span><span class="tecla"> (C)</span></button><button id="btn-andares">Andares<span class="tecla"> (M)</span></button><button id="btn-tela">Tela cheia</button>
+      <svg id="mapa" hidden aria-label="Mapa do andar"></svg></div>
+    <button id="interacao" hidden></button>
+    <div id="avisos"></div>
+    <div id="barra"></div>
+    <div id="toque"><div id="joy" aria-label="Joystick de movimento"><div id="joy-pino"></div></div><button id="btn-atq">Atacar</button></div>
+    <div id="tip" hidden></div>
+    <p class="dica">WASD move · E interage · clique/espaço ataca · Q E R F habilidades · C personagem · roda do mouse: zoom</p>
+  </div>
+
+  <section id="menu" class="tela">
+    <div class="caixa">
+      <div><h1>Vazio <span>Estelar</span></h1>
+      <p class="lede">Escolha sua classe base e desça pela dungeon da estação a partir do lobby. No nível 5 você funde uma segunda classe; cada item carrega afinidades elementais que mudam os efeitos das suas habilidades.</p></div>
+      <div><div id="classes" class="grade"></div>
+      <p class="controles"><a href="design.html" style="color:var(--cyan)">Documento de design</a> · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> mover · <kbd>clique</kbd> ou <kbd>espaço</kbd> ataque básico · <kbd>Q</kbd><kbd>E</kbd><kbd>R</kbd><kbd>F</kbd> habilidades · <kbd>C</kbd> personagem e inventário (pausa)</p></div>
+    </div>
+  </section>
+
+
+  <section id="painel" class="tela" hidden>
+    <div class="caixa">
+      <div class="cab"><div><h2 id="p-titulo"></h2><small id="p-sub"></small></div><div class="acoes"><button class="mini fraco" id="abandonar">Abandonar andar</button><button id="fechar">Fechar (C)</button></div></div>
+      <nav id="abas" role="tablist">
+        <button role="tab" data-aba="equip">Equipamento</button><button role="tab" data-aba="atrib">Atributos e efeitos</button>
+        <button role="tab" data-aba="aparencia">Aparência</button><button role="tab" data-aba="modelo">Modelo 3D</button>
+      </nav>
+      <div class="aba" id="aba-equip">
+        <div class="col boneco">
+          <div class="slots" id="slots-e"></div>
+          <div class="centro"><div class="vaga-preview"></div><div id="mini-stats"></div><div id="mini-conj"></div></div>
+          <div class="slots" id="slots-d"></div>
+        </div>
+        <div class="col" id="p-detalhe"></div>
+        <div class="col"><h3>Inventário</h3><div id="filtros"></div><div id="p-inv"></div></div>
+      </div>
+      <div class="aba cols" id="aba-atrib" hidden>
+        <div class="col"><h3>Atributos</h3><ul id="p-stats"></ul>
+          <h3>Afinidades elementais</h3><p>Classe + fusão + itens + conjuntos. Marcas: sinergia (40) e efeito avançado (50).</p><ul id="p-afin"></ul>
+          <h3>Bônus únicos ativos</h3><ul id="p-bonus" class="bonus"></ul></div>
+        <div class="col"><h3>Efeitos das suas habilidades</h3><p>Chance e intensidade de cada efeito com o equipamento atual. O elemento da própria habilidade soma +25.</p><div id="p-efeitos"></div></div>
+        <div class="col"><h3>Conjuntos</h3><ul id="p-conj" class="conjs"></ul><h3>Reações e sinergias</h3><ul id="p-reacoes"></ul></div>
+      </div>
+      <div class="aba cols2" id="aba-aparencia" hidden>
+        <div class="col centro"><div class="vaga-preview"></div></div>
+        <div class="col"><h3>Aparência do personagem</h3><div id="ap-form"></div></div>
+      </div>
+      <div class="aba cols2" id="aba-modelo" hidden>
+        <div class="col centro"><div class="vaga-preview"></div></div>
+        <div class="col"><h3>Importar modelo 3D</h3>
+          <p>Use um arquivo <b>.glb</b> ou <b>.vrm</b> (VRoid Studio, Mixamo, Blender). Com esqueleto humanoide, o jogo anima andar, ataque e conjuração pelos ossos; se o arquivo tiver animações chamadas idle, walk/run e attack, elas são usadas.</p>
+          <label class="arquivo"><input type="file" id="mod-arquivo" accept=".glb,.gltf,.vrm"><span>Escolher arquivo…</span></label>
+          <p id="mod-erro" class="dn" hidden></p>
+          <div id="mod-estado"></div>
+          <p class="nota">O modelo fica salvo neste navegador para esta classe. Nada é enviado para fora.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="loja" class="tela" hidden>
+    <div class="caixa">
+      <div class="cab"><div><h2>Banca do <span style="color:#ffb43d">Ozzy</span></h2><small>“Sucata boa, preço justo. Quase sempre.” · Você tem <b id="l-cred"></b></small></div>
+        <div class="acoes"><button class="mini" id="l-painel">Equipamento (C)</button><button class="mini" id="l-fechar">Fechar (Esc)</button></div></div>
+      <div class="cols2 loja">
+        <div class="col"><div class="cab-col"><h3>À venda</h3><button class="mini" id="l-renovar"></button></div><div id="l-estoque" class="grade-itens"></div></div>
+        <div class="col"><div class="cab-col"><h3>Vender</h3><button class="mini fraco" id="l-vender-comuns">Vender todos os comuns</button></div><p>O mercador paga 30% do preço de tabela.</p><div id="l-inv"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="bau" class="tela" hidden>
+    <div class="caixa bau">
+      <h1>Baú do <span>andar</span></h1>
+      <p class="lede">Do mais simples ao prêmio final. <b id="b-cred"></b></p>
+      <div id="b-itens"></div>
+      <p id="b-msg"></p>
+      <button class="botao" id="b-recolher" disabled>Recolher tudo</button>
+    </div>
+  </section>
+
+  <section id="elevador" class="tela" hidden>
+    <div class="elev">
+      <div></div>
+      <div class="elev-lista">
+        <h1>Portas da <span>dungeon</span></h1>
+        <div class="ficha"><div><strong id="e-nome"></strong><small id="e-nivel"></small><div class="xp"><i id="e-xp"></i></div></div><div class="acoes"><button class="mini" id="e-painel">Personagem</button><button class="mini" id="fechar-andares">Fechar (M)</button></div></div>
+        <div id="andares"></div>
+      </div>
+    </div>
+  </section>
+
+  
+
+  <section id="fim" class="tela" hidden>
+    <div class="caixa" style="text-align:center">
+      <h1>Sinal <span>perdido</span></h1>
+      <p class="lede" id="fim-txt" style="margin-inline:auto"></p>
+      <div class="botoes"><button class="botao" id="voltar">Voltar ao lobby</button><button class="botao sec" id="reiniciar">Nova personagem</button></div>
+    </div>
+  </section>
+  <section id="fusao" class="tela" hidden>
+    <div class="caixa">
+      <h1>Fusão de <span>classes</span></h1>
+      <p class="lede">Nível 5 alcançado. Escolha a classe secundária: você ganha a primeira habilidade dela, bônus de atributos, afinidades extras e uma suprema única da combinação.</p>
+      <div id="fusao-lista" class="grade"></div>
+    </div>
+  </section>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/data.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script src="js/itens.js"></script>
+<script src="js/modelos.js"></script>
+<script src="js/game.js"></script>
+<script src="js/interface.js"></script>
+</body>
+</html>

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vazio Estelar — Design</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: documento de design — calmo, preciso, decisões primeiro.
+   IDEA: manual técnico de bordo da nave.
+   PICTURE: a matriz 5×5 de fusões, desenhada a partir dos dados do jogo.
+   COLOUR and TYPE: vácuo escuro, ciano de instrumento, cores de elemento só como marcadores. Chakra Petch + Barlow.
+   LAYOUT: coluna de leitura de 880px, tabelas roláveis, links de seção numa linha. */
+:root{color-scheme:dark;--bg:#070b18;--ink:#e6eeff;--dim:#93a3c6;--line:#22345a;--cyan:#5ce1ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Barlow,system-ui,sans-serif;overflow-x:clip}
+main{max-width:880px;margin:auto;padding:clamp(24px,5vw,56px) max(5vw,16px)}
+h1,h2,h3{font-family:"Chakra Petch",sans-serif;line-height:1.1;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,50px);margin:0 0 10px}h1 span{color:var(--cyan)}
+h2{font-size:28px;margin:48px 0 10px;color:var(--cyan)}h3{font-size:19px;margin:24px 0 6px}
+p,li{color:#c9d4ee}a{color:var(--cyan)}
+.scroll{overflow-x:auto;display:flex;gap:16px;padding:10px 0;border-block:1px solid var(--line);margin:18px 0 8px;white-space:nowrap;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:10px 0}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{font-family:"Chakra Petch";color:var(--dim);font-weight:500}
+.tab{overflow-x:auto}
+.mat td,.mat th{text-align:center;font-size:14px}
+.mat td.diag{color:var(--dim)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+pre{background:#0b1224;border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto;font-size:14px;color:#cfe3ff}
+kbd{font:600 12px "Chakra Petch",monospace;border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+.res{background:#0d1630;border-left:4px solid var(--cyan);padding:12px 16px;border-radius:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>Vazio <span>Estelar</span> — documento de design</h1>
+<p class="res"><b>Premissa:</b> RPG de ação 3D em ambiente espacial. O jogador começa em uma de 5 classes base, funde uma segunda classe ao evoluir e cada item equipado carrega afinidades elementais que definem quais efeitos todas as habilidades aplicam e com que força. <a href="index.html">Jogar o protótipo</a>.</p>
+<nav class="scroll"><a href="#pilares">Pilares</a><a href="#classes">Classes</a><a href="#evolucao">Evolução</a><a href="#fusoes">Fusões</a><a href="#itens">Itens e efeitos</a><a href="#reacoes">Reações</a><a href="#loot">Loot e combinações</a><a href="#dungeon">Dungeon</a><a href="#lobby">Lobby e mercador</a><a href="#inventario">Inventário</a><a href="#modelos">Modelos 3D</a><a href="#visual">Visual</a><a href="#inimigos">Inimigos</a><a href="#proximos">Próximos passos</a></nav>
+
+<h2 id="pilares">Pilares</h2>
+<ol>
+<li><b>Identidade que evolui.</b> A classe não é uma escolha única: ela se ramifica. 5 bases geram 10 híbridos, e a ascensão abre espaço para combinações triplas.</li>
+<li><b>Itens mudam o comportamento, não só os números.</b> Todo item tem ao menos uma afinidade elemental; trocar um núcleo pode transformar uma Lâmina Mental congelante em uma lâmina que eletrocuta em cadeia.</li>
+<li><b>Efeitos conversam entre si.</b> Dois efeitos no mesmo alvo disparam reações, recompensando builds com elementos complementares.</li>
+</ol>
+
+<h2 id="classes">As 5 classes base</h2>
+<div class="tab"><table id="t-classes"></table></div>
+
+<h2 id="evolucao">Evolução do personagem</h2>
+<table>
+<tr><th>Nível</th><th>Marco</th><th>No protótipo</th></tr>
+<tr><td>1</td><td>Classe base: ataque básico + 2 habilidades (Q, E)</td><td>Sim</td></tr>
+<tr><td>5</td><td><b>Fusão</b>: escolhe classe secundária. Ganha a 1ª habilidade dela (R), suprema híbrida (F), bônus de atributos, afinidades e metade do crescimento da secundária por nível</td><td>Sim</td></tr>
+<tr><td>10</td><td><b>Ascensão</b>: reações elementais causam +50% de dano</td><td>Sim</td></tr>
+<tr><td>15</td><td><b>Tríade</b>: terceira classe; árvore de talentos por elemento</td><td>Planejado</td></tr>
+<tr><td>20+</td><td>Prestígio: reset com bônus permanentes e afinidade-assinatura</td><td>Planejado</td></tr>
+</table>
+<p>Experiência para o próximo nível: <code>40 × nível^1,35</code>. A cada nível, os atributos crescem conforme a tabela de crescimento da classe.</p>
+
+<h2 id="fusoes">Matriz de fusões</h2>
+<p>A ordem não importa: Atirador + Vanguarda e Vanguarda + Atirador geram o mesmo Couraçado. Cada célula é o nome do híbrido.</p>
+<div class="tab"><table class="mat" id="t-matriz"></table></div>
+<div class="tab"><table id="t-fusoes"></table></div>
+
+<h2 id="itens">Itens e efeitos das habilidades</h2>
+<p>9 espaços de equipamento, cada um com um atributo principal fixo. A raridade define o número de afixos e o multiplicador; o primeiro afixo é sempre uma afinidade elemental, então todo item muda algum efeito das habilidades.</p>
+<div class="tab"><table id="t-slots"></table></div>
+<div class="tab"><table id="t-rar"></table></div>
+<h3>Como a afinidade vira efeito</h3>
+<p>Para cada habilidade usada e cada elemento:</p>
+<pre>afinidade  = classe + fusão + soma dos itens  (+25 se for o elemento da própria habilidade)
+chance     = min(95%, afinidade / 100 × proc da habilidade)
+intensidade = 1 + afinidade / 50
+avançado   = afinidade ≥ 50</pre>
+<p>O <b>proc</b> diferencia habilidades: ataques rápidos têm proc 0,5, habilidades de área lentas chegam a 2. Assim, a mesma afinidade dá muito mais efeito numa Singularidade do que num tiro básico, e o jogador vê a chance exata no painel do personagem.</p>
+<div class="tab"><table id="t-elem"></table></div>
+
+<h2 id="reacoes">Reações elementais</h2>
+<div class="tab"><table id="t-reac"></table></div>
+
+<h2 id="loot">Loot e bônus por combinação</h2>
+<p>Três camadas de bônus fazem a combinação de peças importar mais que cada peça isolada:</p>
+<ol>
+<li><b>Conjuntos (◆):</b> a partir de Incomum, um item pode pertencer a um conjunto (8% no Incomum até 60% no Mítico). Peças do mesmo conjunto ativam bônus com 2, 4 e 6 equipadas; cada peça também soma afinidade no elemento do conjunto.</li>
+<li><b>Bônus únicos (✦):</b> Lendários trazem 1 e Míticos trazem 2, sorteados da tabela abaixo. Míticos têm nome próprio.</li>
+<li><b>Sinergia elemental:</b> com afinidade 40+ nos dois elementos de uma reação, essa reação causa o dobro de dano (aparece com “!!” no combate).</li>
+</ol>
+<div class="tab"><table id="t-conj"></table></div>
+<div class="tab"><table id="t-bonus"></table></div>
+
+<h2 id="dungeon">Dungeon: andares e salas</h2>
+<p>Do lobby, cada porta leva a um andar. Um andar é liberado quando o personagem <b>atinge o nível mínimo</b> e <b>concluiu o andar anterior</b>. Inimigos <b>fracos</b> a um elemento sofrem +50% de chance de efeito e +25% de dano dele; <b>resistentes</b> sofrem metade da chance e -30% de dano.</p>
+<p>Cada andar é gerado na hora: uma <b>sala de entrada</b> segura (com portal de volta) e de 4 a 6 salas ligadas por corredores. Ao entrar numa sala as barreiras se fecham; a sala libera a próxima porta quando é limpa e devolve 15% da vida e toda a energia.</p>
+<pre>sala de combate → 2 ondas (3 + andar + nº da sala inimigos)
+sala de elite   → 2 elites (1,35× tamanho, 3× vida, 70% de soltar item) + escolta
+sala final      → chefe + escolta; ao vencer aparece o BAÚ
+baú             → 4 + andar/2 itens, do mais básico ao prêmio final
+                  1º item: até Incomum · meio: sorte crescente até Lendário
+                  prêmio: Épico, Lendário (18% + 5%/andar) ou Mítico (4% + 2%/andar), nível +1
+                  + créditos; inventário cheio → o excedente é vendido automaticamente</pre>
+<p>Ao morrer, o personagem volta ao lobby mantendo nível, itens e créditos. Andares concluídos podem ser repetidos.</p>
+<div class="tab"><table id="t-andares"></table></div>
+
+<h2 id="lobby">Lobby e mercador</h2>
+<p>O lobby é uma plataforma da estação onde o jogador anda livremente. As portas dos andares ficam no arco do fundo, com nome, nível exigido e estado (liberado, concluído ou bloqueado com o motivo). <kbd>E</kbd> interage com o que estiver perto; <kbd>M</kbd> abre a lista de andares.</p>
+<p><b>Ozzy, o Sucateiro</b> tem uma banca no lobby: estoque de 6 itens (Incomum a Lendário, no nível do personagem), renovável por ₢ 30. Compra por 30% do preço de tabela; há um atalho para vender todos os comuns.</p>
+<pre>preço  = preço da raridade × (1 + nível × 0,15)
+venda  = preço × 0,30
+créditos por abate = XP do inimigo × 0,5 × (elite 2 · chefe 4) × (1 + andar × 0,3)</pre>
+
+<h2 id="inventario">Inventário e edição do personagem</h2>
+<p>O painel (<kbd>C</kbd>) tem quatro abas:</p>
+<ul>
+<li><b>Equipamento:</b> boneco com os 9 espaços visuais (cabeça, peitoral, manoplas, pernas e botas à esquerda; arma, mão secundária, implante e núcleo à direita), prévia 3D giratória no centro, detalhe do item com comparação ▲▼ contra o equipado e inventário em grade com filtro por espaço. Duplo clique equipa.</li>
+<li><b>Atributos e efeitos:</b> atributos finais, afinidades com marcas de sinergia (40) e avançado (50), efeitos de cada habilidade, progresso de todos os conjuntos, bônus únicos ativos e reações com sinergia.</li>
+<li><b>Aparência:</b> corpo, penteado, roupa, arma visível, cores e acessórios do modelo padrão.</li>
+<li><b>Modelo 3D:</b> importação de arquivo próprio (seção abaixo).</li>
+</ul>
+
+<h2 id="modelos">Modelos 3D importados</h2>
+<p>O jogo aceita <b>.glb</b> e <b>.vrm</b> (um arquivo, texturas embutidas). O modelo é normalizado para a altura do personagem, convertido para sombreamento toon com contorno (opcional) e animado assim:</p>
+<ul>
+<li>se o arquivo tiver animações com nomes como <i>idle</i>, <i>walk/run</i> e <i>attack</i>, elas são usadas;</li>
+<li>senão, os ossos são reconhecidos pelo nome (padrões Mixamo, VRoid/VRM e Rigify: Hips, Spine, Head, LeftArm, LeftForeArm, LeftUpLeg, LeftLeg…) e animados pelo mesmo código dos personagens procedurais;</li>
+<li>VRM 0.x vem de costas por padrão e é girado 180° automaticamente; há uma opção para girar manualmente.</li>
+</ul>
+<p>O arquivo fica salvo no navegador (IndexedDB) por classe. No jogo final, o campo <code>modelo</code> em <code>VISUAIS</code> aponta para o arquivo de cada classe.</p>
+
+<h2 id="visual">Direção visual dos personagens</h2>
+<p>Personagens em estilo anime: proporção de cerca de 5 cabeças, sombreamento cel em 3 tons, contorno preto ao redor de cada peça (técnica "inverted hull"), olhos grandes desenhados em textura, cabelo em mechas que balançam com o movimento e roupas em camadas. No protótipo eles são montados por código a partir da tabela <code>VISUAIS</code>; no jogo final, a mesma estrutura serve para modelos feitos em Blender ou VRoid Studio exportados em glTF/VRM.</p>
+<div class="tab"><table id="t-visual"></table></div>
+
+<h2 id="inimigos">Inimigos</h2>
+<p>Cada onda de sala traz <code>3 + andar + nº da sala</code> inimigos. A dificuldade parte do nível mínimo do andar: vida +20% e dano +10% por ponto de dificuldade. O chefe do andar é um inimigo base ampliado, com mais vida e tamanho, e guarda o baú do andar.</p>
+<div class="tab"><table id="t-ini"></table></div>
+
+<h2 id="proximos">Próximos passos sugeridos</h2>
+<ol>
+<li><b>Motor definitivo.</b> O protótipo usa Three.js no navegador para validar regras rápido. Para o jogo completo, Godot 4 (gratuito, leve, bom para 3D estilizado) ou Unity (mais assets e ferramentas de loja). A camada de dados (<code>data.js</code>) migra direto para JSON ou ScriptableObjects.</li>
+<li><b>Mais tipos de sala:</b> tesouro, armadilha, altar de fusão, desafio cronometrado; modificadores aleatórios por andar e andares infinitos após o 8.</li>
+<li><b>Peças de equipamento visíveis no modelo</b> (capacete, manoplas e arma mudam a malha), anexadas aos ossos.</li>
+<li><b>Tríade e talentos</b> no nível 15, com uma árvore por elemento.</li>
+<li><b>Forja:</b> desmontar itens em materiais e rerrolar afixos ou trocar o conjunto de uma peça.</li>
+<li><b>Salvamento do progresso, áudio e balanceamento</b> com planilha de DPS por build.</li>
+</ol>
+</main>
+<script src="js/data.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s), N = NOMES_STAT;
+const el = e => `<span class="dot" style="background:${ELEMENTOS[e].cor}"></span>${ELEMENTOS[e].nome}`;
+const ks = Object.keys(CLASSES);
+$('#t-classes').innerHTML = '<tr><th>Classe</th><th>Papel</th><th>Habilidades</th><th>Afinidade inata</th><th>Vida / Atq / Def</th></tr>' +
+  ks.map(k => { const c = CLASSES[k]; return `<tr><td><b style="color:${c.cor}">${c.nome}</b></td><td>${c.papel}</td><td>${[c.basico, ...c.hab].map(h => `${h.nome} (${ELEMENTOS[h.elem].nome})`).join('<br>')}</td><td>${Object.entries(c.inata).map(([e, v]) => el(e) + ' ' + v).join('<br>')}</td><td>${c.base.vida} / ${c.base.ataque} / ${c.base.defesa}</td></tr>`; }).join('');
+const f = (a, b) => FUSOES[[a, b].sort().join('+')];
+$('#t-matriz').innerHTML = `<tr><th></th>${ks.map(k => `<th style="color:${CLASSES[k].cor}">${CLASSES[k].nome}</th>`).join('')}</tr>` +
+  ks.map(a => `<tr><th style="color:${CLASSES[a].cor}">${CLASSES[a].nome}</th>${ks.map(b => a === b ? '<td class="diag">—</td>' : `<td>${f(a, b).nome}</td>`).join('')}</tr>`).join('');
+$('#t-fusoes').innerHTML = '<tr><th>Híbrido</th><th>Suprema</th><th>Bônus</th></tr>' + Object.entries(FUSOES).map(([k, v]) =>
+  `<tr><td><b>${v.nome}</b><br><small>${k.split('+').map(c => CLASSES[c].nome).join(' + ')}</small></td><td><b>${v.hab.nome}</b> — ${v.hab.desc}</td><td>${Object.entries(v.bonus).map(([s, x]) => `+${x} ${N[s]}`).join(', ')}<br>${Object.entries(v.afin).map(([e, x]) => el(e) + ' +' + x).join(' ')}</td></tr>`).join('');
+$('#t-rar').innerHTML = '<tr><th>Raridade</th><th>Afixos</th><th>Multiplicador</th><th>Peso de drop</th><th>Preço base</th><th>Extras</th></tr>' + RARIDADES.map(r => `<tr><td style="color:${r.cor}">${r.nome}</td><td>${r.afixos}</td><td>×${r.mult}</td><td>${r.peso}</td><td>₢ ${r.preco}</td><td>${{lendario:'1 bônus único',mitico:'2 bônus únicos + nome próprio'}[r.id]||'—'}</td></tr>`).join('');
+$('#t-elem').innerHTML = '<tr><th>Elemento</th><th>Efeito</th><th>Básico</th><th>Avançado (≥ 50)</th></tr>' + Object.keys(ELEMENTOS).map(e => { const E = ELEMENTOS[e]; return `<tr><td>${el(e)}</td><td>${E.efeito}</td><td>${E.desc}</td><td>${E.avancado}</td></tr>`; }).join('');
+$('#t-reac').innerHTML = '<tr><th>Combinação</th><th>Reação</th><th>Resultado</th></tr>' + REACOES.map(r => `<tr><td>${ELEMENTOS[r.a].efeito} + ${ELEMENTOS[r.b].efeito}</td><td><b>${r.nome}</b></td><td>${r.desc}</td></tr>`).join('');
+$('#t-andares').innerHTML = '<tr><th>#</th><th>Andar</th><th>Nível</th><th>Salas</th><th>Chefe</th><th>Fraco a</th><th>Resiste a</th></tr>' + ANDARES.map((A, i) => `<tr><td>${i + 1}</td><td><b>${A.nome}</b><br><small>${A.desc}</small></td><td>${A.nivelMin}</td><td>${A.salas} + entrada</td><td>${A.chefe.nome}</td><td>${A.fraco.map(el).join('<br>') || '—'}</td><td>${A.resist.map(el).join('<br>') || '—'}</td></tr>`).join('');
+$('#t-slots').innerHTML = '<tr><th>Espaço</th><th>Lado no boneco</th><th>Atributo principal</th><th>Exemplos</th></tr>' + Object.values(SLOTS).map(x => `<tr><td><b>${x.nome}</b></td><td>${x.lado === 'e' ? 'esquerda' : 'direita'}</td><td>${N[x.principal]} (base ${x.base})</td><td><small>${x.bases.join(', ')}</small></td></tr>`).join('');
+$('#t-conj').innerHTML = '<tr><th>Conjunto</th><th>Elemento</th><th>2 peças</th><th>4 peças</th><th>6 peças</th></tr>' + Object.values(CONJUNTOS).map(c => `<tr><td><b>${c.nome}</b></td><td>${el(c.elem)}</td><td>${c.b2.desc}</td><td>${c.b4.desc}</td><td>${c.b6.desc}</td></tr>`).join('');
+$('#t-bonus').innerHTML = '<tr><th>Bônus único</th><th>Efeito</th></tr>' + Object.values(BONUS_UNICOS).map(b => `<tr><td><b>${b.nome}</b></td><td>${b.desc}</td></tr>`).join('');
+$('#t-visual').innerHTML = '<tr><th>Classe</th><th>Corpo e cabelo</th><th>Roupa</th><th>Acessórios</th><th>Arma</th></tr>' + Object.entries(VISUAIS).map(([k, v]) => `<tr><td><b style="color:${CLASSES[k].cor}">${CLASSES[k].nome}</b></td><td>${v.corpo === 'f' ? 'Feminino' : 'Masculino'}, cabelo ${v.cabelo}</td><td>${v.roupa.tipo}</td><td>${v.acessorios.join(', ')}</td><td>${v.arma}</td></tr>`).join('');
+$('#t-ini').innerHTML = '<tr><th>Inimigo</th><th>Vida</th><th>Dano</th><th>Velocidade</th><th>Comportamento</th></tr>' + Object.values(INIMIGOS).map(i => `<tr><td>${i.nome}</td><td>${i.vida}</td><td>${i.dano}</td><td>${i.vel}</td><td>${i.distancia ? 'Mantém distância e atira' : 'Corpo a corpo'}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>
