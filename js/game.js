@@ -20,7 +20,7 @@ const plano2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // ---------------- ESTADO ----------------
 const S = { fase: 'menu', pausa: false, andar: null, iAndar: -1, salas: [], corredores: [], salaAtiva: null, abates: 0, tempo: 0, zoom: 1, chefe: null, interativos: [], alvoInter: null, estoque: [] };
 let P = null;
-let inimigos = [], projeteis = [], torres = [], drops = [], fx = [], obstaculos = [];
+let inimigos = [], projeteis = [], torres = [], drops = [], fx = [], obstaculos = [], caindo = [];
 const mouse = { x: 0, y: 0, mundo: V3(0, 0, 5), atirando: false };
 const toque = { x: 0, z: 0, id: null, cx: 0, cy: 0, dir: V3(0, 0, -1) }; // joystick virtual
 const modoToque = () => !!document.body.dataset.toque;
@@ -67,7 +67,7 @@ new ResizeObserver(redimensionar).observe(cont);
 let mundo = null;
 function novoMundo(T) {
   if (mundo) scene.remove(mundo);
-  mundo = new THREE.Group(); scene.add(mundo); obstaculos = []; S.interativos = []; S.alvoInter = null; $('#interacao').hidden = true;
+  mundo = new THREE.Group(); scene.add(mundo); obstaculos = []; flutuantes.length = 0; caindo.length = 0; S.interativos = []; S.alvoInter = null; $('#interacao').hidden = true;
   scene.background.setHex(T.fundo); scene.fog.color.setHex(T.fundo); matPlaneta.color.setHex(T.planeta);
 }
 // contorno anime só nas peças sólidas (as de luz/brilho ficam sem)
@@ -86,24 +86,111 @@ function rotulo(txt, sub, cor = '#e6eeff', larg = 3.2) {
   s.scale.set(larg, larg * 160 / 512, 1); return s;
 }
 // piso circular; a borda é feita de arcos, com aberturas onde chegam os corredores
-function chaoCircular(c, r, T, aberturas = []) {
-  const g = new THREE.Group(); g.position.copy(c);
-  const piso = new THREE.Mesh(new THREE.CylinderGeometry(r, r - 1.2, 1.4, 64), Modelos.toon(hex(T.piso))); piso.position.y = -.7; g.add(piso);
-  for (let rr = 3.5; rr < r - .5; rr += 4) {
-    const anel = new THREE.Mesh(new THREE.RingGeometry(rr, rr + .06, 80), new THREE.MeshBasicMaterial({ color: T.linhas, side: THREE.DoubleSide }));
-    anel.rotation.x = -Math.PI / 2; anel.position.y = .01; g.add(anel);
+// textura de piso em placas hexagonais (uma por tema, em cache)
+const texPiso = {};
+function texturaPiso(T) {
+  const k = T.piso + '_' + T.linhas;
+  if (texPiso[k]) return texPiso[k];
+  // período da grade hexagonal (topo plano): 3R na horizontal e √3·R na vertical
+  const W = 256, R = W / 3, VH = Math.sqrt(3) * R, Hc = Math.round(VH);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = Hc; const x = cv.getContext('2d');
+  const base = new THREE.Color(T.piso), lin = new THREE.Color(T.linhas);
+  x.fillStyle = '#' + base.clone().multiplyScalar(.55).getHexString(); x.fillRect(0, 0, W, Hc);
+  const hexa = (cx, cy, rr) => { x.beginPath(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; x[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } x.closePath(); };
+  for (let col = -1; col <= 2; col++) for (let row = -1; row <= 1; row++) {
+    const cx = col * 1.5 * R, cy = row * VH + (col & 1 ? VH / 2 : 0);
+    hexa(cx, cy, R * .9);
+    x.fillStyle = '#' + base.clone().lerp(new THREE.Color('#ffffff'), (((col + 2) * 5 + (row + 2) * 3) % 4) * .018).getHexString(); x.fill();
+    x.lineWidth = 2; x.strokeStyle = '#' + lin.getHexString(); x.globalAlpha = .5; x.stroke(); x.globalAlpha = 1;
+    hexa(cx, cy, R * .55); x.lineWidth = 1; x.strokeStyle = '#' + base.clone().multiplyScalar(.75).getHexString(); x.stroke();
   }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return texPiso[k] = t;
+}
+// arco de casca cilíndrica (parede) entre os ângulos a0..a1 (ângulo = atan2(z, x))
+function cascaArco(raio, alt, a0, a1, mat, y = 0) {
+  const g = new THREE.CylinderGeometry(raio, raio, alt, Math.max(4, Math.ceil((a1 - a0) * raio / 1.2)), 1, true, Math.PI / 2 - a1, a1 - a0);
+  const m = new THREE.Mesh(g, mat); m.position.y = y + alt / 2; return m;
+}
+function tampoArco(r0, r1, a0, a1, mat, y) {
+  const g = new THREE.RingGeometry(r0, r1, Math.max(4, Math.ceil((a1 - a0) * r1 / 1.2)), 1, a0, a1 - a0);
+  const m = new THREE.Mesh(g, mat); m.rotation.x = Math.PI / 2; m.position.y = y; return m;
+}
+// sala circular estilizada: piso em placas, emblema central, mureta com friso de luz, pilares e pórticos nas saídas
+function chaoCircular(c, r, T, aberturas = [], tipo = '') {
+  const g = new THREE.Group(); g.position.copy(c);
+  const DS = THREE.DoubleSide, corEmb = tipo === 'chefe' ? 0xff4d6d : tipo === 'elite' ? 0xffb43d : T.borda;
+  const piso = new THREE.Mesh(new THREE.CylinderGeometry(r + .5, r - 1.4, 1.6, 64), Modelos.toon(hex(new THREE.Color(T.piso).multiplyScalar(.7).getHex()))); piso.position.y = -.8; g.add(piso);
+  const tex = texturaPiso(T).clone(), asp = tex.image.width / tex.image.height; tex.needsUpdate = true; tex.repeat.set(r / 2.2, r / 2.2 * asp);
+  const topo = new THREE.Mesh(new THREE.CircleGeometry(r + .5, 64), Modelos.toon('#ffffff', { map: tex })); topo.rotation.x = -Math.PI / 2; topo.position.y = .002; g.add(topo);
+  // emblema: anéis, marcas e raios saindo do centro
+  const brilho = (cor, op) => new THREE.MeshBasicMaterial({ color: cor, side: DS, transparent: op < 1, opacity: op });
+  const anel = (r0, r1, cor, op, a0 = 0, al = Math.PI * 2, y = .012) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 72, 1, a0, al), brilho(cor, op)); m.rotation.x = -Math.PI / 2; m.position.y = y; g.add(m); return m; };
+  anel(2.2, 2.38, corEmb, .9); anel(1.3, 1.36, corEmb, .6);
+  for (let i = 0; i < 6; i++) anel(1.55, 1.95, corEmb, .45, i * Math.PI / 3 + .12, Math.PI / 3 - .24, .013);
+  const rm = Math.max(4.5, r * .62); anel(rm, rm + .08, T.linhas, .9); anel(rm + .3, rm + .34, T.linhas, .5);
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, l = new THREE.Mesh(new THREE.PlaneGeometry(.06, rm - 2.6), brilho(T.linhas, .7)); l.rotation.set(-Math.PI / 2, 0, -a + Math.PI / 2); l.position.set(Math.cos(a) * (2.4 + rm) / 2, .011, Math.sin(a) * (2.4 + rm) / 2); g.add(l); }
+  // aberturas para os corredores
   const meia = Math.asin(Math.min(1, (LARG_CORREDOR / 2 + .3) / r)), DP = Math.PI * 2;
   const ang = aberturas.map(a => ((a % DP) + DP) % DP).sort((a, b) => a - b), arcos = [];
   if (!ang.length) arcos.push([0, DP]);
   else ang.forEach((a, i) => { const prox = i + 1 < ang.length ? ang[i + 1] : ang[0] + DP; if (prox - a > meia * 2 + .05) arcos.push([a + meia, prox - meia]); });
+  const parede = Modelos.toon(hex(new THREE.Color(T.piso).lerp(new THREE.Color('#8a93a8'), .35).getHex())), escuro = Modelos.toon(hex(new THREE.Color(T.piso).multiplyScalar(.6).getHex()));
+  const luz = new THREE.MeshBasicMaterial({ color: T.borda }), H = .85;
   // TorusGeometry desenha o arco no plano XY a partir de +X; girar π/2 em X leva o ângulo a para atan2(z,x) = a
   for (const [a0, a1] of arcos) {
-    const t = new THREE.Mesh(new THREE.TorusGeometry(r, .16, 6, 64, a1 - a0), new THREE.MeshBasicMaterial({ color: T.borda }));
-    t.rotation.set(Math.PI / 2, 0, a0); t.position.y = .05; g.add(t);
+    g.add(cascaArco(r + .05, H, a0, a1, parede), cascaArco(r + .6, H + .1, a0, a1, escuro, -.1), tampoArco(r + .05, r + .6, a0, a1, parede, H));
+    const t = new THREE.Mesh(new THREE.TorusGeometry(r + .32, .07, 6, Math.max(8, Math.ceil((a1 - a0) * r / 1.2)), a1 - a0), luz); t.rotation.set(Math.PI / 2, 0, a0); t.position.y = H + .03; g.add(t);
+    const f = new THREE.Mesh(new THREE.TorusGeometry(r + .02, .05, 4, Math.max(8, Math.ceil((a1 - a0) * r / 1.2)), a1 - a0), luz); f.rotation.set(Math.PI / 2, 0, a0); f.position.y = .3; g.add(f);
+    // pilares ao longo da mureta
+    const n = Math.floor((a1 - a0) * r / 7.5);
+    for (let i = 1; i <= n; i++) {
+      const a = a0 + (a1 - a0) * i / (n + 1), px = Math.cos(a) * (r + .32), pz = Math.sin(a) * (r + .32), alto = 1.9 + ((i * 37) % 5) * .15;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(.26, .34, alto, 6), parede); col.position.set(px, alto / 2, pz); g.add(col);
+      const capa = new THREE.Mesh(new THREE.CylinderGeometry(.36, .3, .18, 6), escuro); capa.position.set(px, alto + .09, pz); g.add(capa);
+      const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(.2), luz); lamp.position.set(px, alto + .45, pz); g.add(lamp); giratorios.push(lamp);
+      const poca = new THREE.Mesh(new THREE.CircleGeometry(1.3, 20), brilho(T.borda, .12)); poca.rotation.x = -Math.PI / 2; poca.position.set(Math.cos(a) * (r - .7), .014, Math.sin(a) * (r - .7)); g.add(poca);
+    }
+  }
+  // pórtico em cada saída: dois pilares altos e uma viga com faixa de luz
+  for (const a of ang) {
+    const ex = Math.cos(a), ez = Math.sin(a), tx = -ez, tz = ex, w = LARG_CORREDOR / 2 + .55;
+    for (const l of [-1, 1]) {
+      const pi = new THREE.Mesh(new THREE.BoxGeometry(.6, 3.6, .6), parede); pi.position.set(ex * (r + .2) + tx * w * l, 1.8, ez * (r + .2) + tz * w * l); pi.rotation.y = -a; g.add(pi);
+      const fx = new THREE.Mesh(new THREE.BoxGeometry(.64, .12, .64), luz); fx.position.set(pi.position.x, 2.9, pi.position.z); fx.rotation.y = -a; g.add(fx);
+    }
+    const vg = new THREE.Mesh(new THREE.BoxGeometry(.7, .55, w * 2 + .6), escuro); vg.position.set(ex * (r + .2), 3.75, ez * (r + .2)); vg.rotation.y = -a; g.add(vg);
+    const vl = new THREE.Mesh(new THREE.BoxGeometry(.74, .1, w * 2 + .2), luz); vl.position.set(ex * (r + .2), 3.45, ez * (r + .2)); vl.rotation.y = -a; g.add(vl);
   }
   return g;
 }
+// torres e espigões ao fundo (só "atrás" das salas, para não tapar a câmera), fora das áreas andáveis
+function cenarioFundo(T, salas, corredores) {
+  const parede = Modelos.toon(hex(new THREE.Color(T.piso).lerp(new THREE.Color('#8a93a8'), .25).getHex())), escuro = Modelos.toon(hex(new THREE.Color(T.piso).multiplyScalar(.75).getHex()));
+  const luz = new THREE.MeshBasicMaterial({ color: T.borda }), luz2 = new THREE.MeshBasicMaterial({ color: T.luz });
+  const livre = (p, m) => salas.every(s => plano2(p, s.c) > s.r + m) && corredores.every(c => distSeg(p, c.a, c.b) > LARG_CORREDOR / 2 + m);
+  for (const s of salas) {
+    const n = Math.round(s.r * .45);
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + rnd(-1.25, 1.25), d = s.r + rnd(3, 8), p = s.c.clone().add(V3(Math.cos(a) * d, 0, Math.sin(a) * d)), lg = rnd(1, 2.2);
+      if (!livre(p, lg + 1.2)) continue;
+      const alt = rnd(4, 13), g = new THREE.Group(); g.position.copy(p).setY(-5); g.rotation.y = rnd(0, 6.28);
+      const corpo = new THREE.Mesh(new THREE.CylinderGeometry(lg * .55, lg, alt + 5, Math.random() < .5 ? 4 : 6), Math.random() < .6 ? parede : escuro); corpo.position.y = (alt + 5) / 2; g.add(corpo);
+      for (let k = 0; k < 3; k++) { const f = new THREE.Mesh(new THREE.CylinderGeometry(lg * (.9 - k * .12) + .03, lg * (.9 - k * .12) + .03, .12, 6), k === 1 ? luz2 : luz); f.position.y = 5 + alt * (.3 + k * .22); g.add(f); }
+      const ponta = new THREE.Mesh(new THREE.ConeGeometry(lg * .5, rnd(1.2, 3), 6), escuro); ponta.position.y = alt + 5 + .8; g.add(ponta);
+      const farol = new THREE.Mesh(new THREE.SphereGeometry(.22, 8, 6), luz2); farol.position.y = alt + 5 + 2.3; g.add(farol);
+      mundo.add(g);
+    }
+    // rochas flutuantes no vazio ao redor
+    for (let i = 0; i < 3; i++) {
+      const a = rnd(0, 6.28), d = s.r + rnd(2.5, 6), p = s.c.clone().add(V3(Math.cos(a) * d, rnd(-3.5, -1.5), Math.sin(a) * d));
+      if (!livre(p, 1.5)) continue;
+      const geo = new THREE.DodecahedronGeometry(rnd(.5, 1.3)); geo.scale(1, rnd(.5, .9), 1);
+      const ro = new THREE.Mesh(geo, escuro); ro.position.copy(p); ro.rotation.set(rnd(0, 3), rnd(0, 3), 0); ro.userData.flutua = p.y; mundo.add(ro); flutuantes.push(ro);
+    }
+  }
+}
+const flutuantes = [];
 function criarProp(T, pos) {
   const g = new THREE.Group(); g.position.copy(pos); g.rotation.y = rnd(0, 6.28);
   const glow = new THREE.MeshBasicMaterial({ color: T.luz });
@@ -189,10 +276,10 @@ function montarLobby() {
 // ---------------- MASMORRA (salas ligadas por corredores) ----------------
 function gerarMasmorra(A) {
   const salas = [], corredores = [], n = A.salas + 1;
-  salas.push({ c: V3(0, 0, 0), r: 8.5, tipo: 'entrada', limpa: true, ativa: false, aberturas: [] });
+  salas.push({ c: V3(0, 0, 0), r: 10.5, tipo: 'entrada', limpa: true, ativa: false, aberturas: [] });
   let ang = -Math.PI / 2;
   for (let i = 1; i < n; i++) {
-    const tipo = i === n - 1 ? 'chefe' : i === n - 2 ? 'elite' : 'combate', r = tipo === 'chefe' ? 14 : rnd(10, 12.5), ant = salas[i - 1];
+    const tipo = i === n - 1 ? 'chefe' : i === n - 2 ? 'elite' : 'combate', r = tipo === 'chefe' ? 19 : tipo === 'elite' ? 16 : rnd(13.5, 16.5), ant = salas[i - 1];
     let c = null, a = ang;
     for (let t = 0; t < 40 && !c; t++) {
       a = ang + rnd(-.85, .85) * (t < 20 ? 1 : 1.8);
@@ -215,12 +302,19 @@ function montarMasmorra() {
   const { salas, corredores } = gerarMasmorra(A);
   S.salas = salas; S.corredores = corredores;
   for (const s of salas) {
-    mundo.add(chaoCircular(s.c, s.r, T, s.aberturas));
-    const nProps = s.tipo === 'entrada' ? 0 : s.tipo === 'chefe' ? 3 : Math.round(rnd(2, 4));
+    mundo.add(chaoCircular(s.c, s.r, T, s.aberturas, s.tipo));
+    // sala do chefe: anel simétrico de pilares-obstáculo
+    if (s.tipo === 'chefe') for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3 + Math.PI / 6, pos = s.c.clone().add(V3(Math.cos(a) * s.r * .6, 0, Math.sin(a) * s.r * .6));
+      if (corredores.some(c => distSeg(pos, c.a, c.b) < LARG_CORREDOR)) continue;
+      const { obj, r } = criarProp({ ...T, prop: 'coluna' }, pos); mundo.add(obj); obstaculos.push({ pos, r, obj });
+    }
+    const nProps = s.tipo === 'entrada' ? 2 : s.tipo === 'chefe' ? 3 : Math.round(rnd(4, 7));
     for (let i = 0; i < nProps; i++) {
       let pos, t = 0;
-      do { const a = rnd(0, 6.28), d = rnd(3.5, s.r - 2.5); pos = s.c.clone().add(V3(Math.cos(a) * d, 0, Math.sin(a) * d)); }
-      while (t++ < 30 && (obstaculos.some(o => plano2(o.pos, pos) < 3.5) || corredores.some(c => distSeg(pos, c.a, c.b) < LARG_CORREDOR)));
+      do { const a = rnd(0, 6.28), d = rnd(s.tipo === 'entrada' ? 6 : 3.5, s.r - 2.5); pos = s.c.clone().add(V3(Math.cos(a) * d, 0, Math.sin(a) * d)); }
+      while (t++ < 30 && (obstaculos.some(o => plano2(o.pos, pos) < 3.5) || corredores.some(c => distSeg(pos, c.a, c.b) < LARG_CORREDOR) || plano2(pos, V3(0, 0, 5.5)) < 3));
+      if (t > 30) continue;
       const { obj, r } = criarProp(T, pos); mundo.add(obj); obstaculos.push({ pos, r, obj });
     }
   }
@@ -230,9 +324,22 @@ function montarMasmorra() {
     const comp = plano2(ini, fim), meio = ini.clone().lerp(fim, .5), rot = Math.atan2(c.dir.x, c.dir.z);
     const ponte = new THREE.Mesh(new THREE.BoxGeometry(LARG_CORREDOR, 1, comp + 1.4), Modelos.toon(hex(T.piso)));
     ponte.position.copy(meio).setY(-.52); ponte.rotation.y = rot; mundo.add(ponte);
+    const lado = (l, k) => V3(c.dir.z * l * k, 0, -c.dir.x * k * l), mPar = Modelos.toon(hex(new THREE.Color(T.piso).lerp(new THREE.Color('#8a93a8'), .35).getHex()));
+    const tex = texturaPiso(T).clone(); tex.needsUpdate = true; tex.repeat.set(LARG_CORREDOR / 4.4, (comp + 1.4) / 4.4 * tex.image.width / tex.image.height);
+    const tp = new THREE.Mesh(new THREE.PlaneGeometry(LARG_CORREDOR, comp + 1.4), Modelos.toon('#ffffff', { map: tex })); tp.rotation.set(-Math.PI / 2, 0, rot); tp.position.copy(meio).setY(.003); mundo.add(tp);
     for (const l of [-1, 1]) {
       const g = new THREE.Mesh(new THREE.BoxGeometry(.12, .12, comp), new THREE.MeshBasicMaterial({ color: T.borda }));
-      g.position.copy(meio).add(V3(c.dir.z * l * LARG_CORREDOR / 2, .08, -c.dir.x * l * LARG_CORREDOR / 2)); g.rotation.y = rot; mundo.add(g);
+      g.position.copy(meio).add(lado(l, LARG_CORREDOR / 2)).setY(.08); g.rotation.y = rot; mundo.add(g);
+      const cor = new THREE.Mesh(new THREE.BoxGeometry(.14, .1, comp), new THREE.MeshBasicMaterial({ color: T.borda }));
+      cor.position.copy(meio).add(lado(l, LARG_CORREDOR / 2 + .15)).setY(.95); cor.rotation.y = rot; mundo.add(cor);
+      for (let k = 0, n = Math.max(1, Math.round(comp / 2.2)); k <= n; k++) {
+        const pt = new THREE.Mesh(new THREE.BoxGeometry(.2, 1, .2), mPar); pt.position.copy(ini).lerp(fim, k / n).add(lado(l, LARG_CORREDOR / 2 + .15)).setY(.5); pt.rotation.y = rot; mundo.add(pt);
+      }
+    }
+    // setas no piso apontando para a próxima sala
+    for (let k = 1, n = Math.max(1, Math.floor(comp / 2.5)); k < n; k++) {
+      const seta = new THREE.Mesh(new THREE.RingGeometry(.55, .75, 3, 1, -Math.PI / 3, Math.PI * 2 / 3), new THREE.MeshBasicMaterial({ color: T.borda, transparent: true, opacity: .5, side: THREE.DoubleSide }));
+      seta.rotation.set(-Math.PI / 2, 0, rot - Math.PI / 2); seta.position.copy(ini).lerp(fim, k / n).setY(.012); mundo.add(seta);
     }
     for (const [p, de] of [[ini, true], [fim, false]]) {
       const b = new THREE.Mesh(new THREE.BoxGeometry(LARG_CORREDOR + .4, 2.4, .2), new THREE.MeshBasicMaterial({ color: T.borda, transparent: true, opacity: .45, side: THREE.DoubleSide }));
@@ -242,6 +349,7 @@ function montarMasmorra() {
   // portal de volta na sala de entrada
   const pe = portal(0x5ce1ff); pe.position.set(0, 0, 5.5); mundo.add(pe);
   S.interativos.push({ pos: V3(0, 0, 5.5), raio: 2, texto: 'Voltar ao lobby (abandona o andar)', ativo: true, acao: () => irLobby() });
+  cenarioFundo(T, salas, corredores);
   contornarCena(mundo);
   atualizarCorredores(); desenharMapa();
 }
@@ -358,7 +466,7 @@ function gerarInimigo(tipo, sala) {
   const en = { tipo: t, d, mesh, pos: mesh.position, r: d.raio * tam, chefe, elite, sala, nome: chefe ? A.chefe.nome : elite ? `${d.nome} Elite` : d.nome,
     vida: d.vida * mv, vidaMax: d.vida * mv, esc: 1 + (dif - 1) * .05, dano: d.dano * (1 + (dif - 1) * .1) * (chefe ? 1.3 : elite ? 1.25 : 1), xpMult: (1 + dif * .1) * (elite ? 2.5 : 1),
     cor: visual && visual.cor != null ? visual.cor : d.cor, mov: 0, animT: rnd(0, 10), semente: rnd(0, 6.28), saltoT: rnd(.8, 2), saltoY: 0, pulo: null,
-    contatoT: 0, tiroT: rnd(1, 2.5), st: { queima: 0, queimaDps: 0, lento: 0, lentoAmt: 0, congelado: 0, atordoado: 0, puxado: 0, radStack: 0, radT: 0, radDps: 0 } };
+    contatoT: 0, tiroT: rnd(1, 2.5), danoT: 0, disparoT: 0, giro: 0, ataque: null, st: { queima: 0, queimaDps: 0, lento: 0, lentoAmt: 0, congelado: 0, atordoado: 0, puxado: 0, radStack: 0, radT: 0, radDps: 0 } };
   inimigos.push(en); burst(pos, en.cor, 10, .6);
   if (chefe) { S.chefe = en; onda(pos, 6, corHex('#ff4d6d')); }
 }
@@ -536,7 +644,7 @@ function danoJogador(v) {
   if (P.invT > 0 || S.fase !== 'masmorra') return;
   v *= 100 / (100 + stats().defesa * 5);
   if (P.escudo > 0) { const a = Math.min(P.escudo, v); P.escudo -= a; v -= a; }
-  P.vida -= v; P.invT = .25;
+  P.vida -= v; P.invT = .25; if (v > 0) Modelos.acao(P.mesh, 'dano');
   if (v > 0) numero(P.pos, Math.round(v), '#ff4d6d');
   if (P.vida <= 0) fimDeJogo();
 }
@@ -658,7 +766,7 @@ function sifao(v, ef) {
 function aplicarDano(en, v, cor, grande) {
   if (en.morto) return;
   en.vida -= v; numero(en.pos, Math.round(v), cor, grande);
-  en.mesh.userData.corpo.scale.setScalar(1.15);
+  en.mesh.userData.corpo.scale.setScalar(1.12); en.danoT = .3;
   if (en.vida <= 0) matar(en);
 }
 // reações: ascensão dá +50%; sinergia (as duas afinidades ≥ LIMIAR_SINERGIA no equipamento) dobra
@@ -767,6 +875,7 @@ function loop() {
   const agora = performance.now();
   for (const o of obstaculos) if (o.obj && o.obj.userData.flutua) o.obj.position.y = Math.sin(agora / 900 + o.pos.x) * .25;
   for (const g of giratorios) g.rotation.z += dt * .8, g.rotation.y += dt * .3;
+  for (const f of flutuantes) { f.position.y = f.userData.flutua + Math.sin(S.tempo * .6 + f.id) * .3; f.rotation.y += dt * .15; }
   const suave = 1 - Math.pow(.002, dt);
   if (S.fase === 'menu') {
     const dist = Math.max(8, 6.4 / (Math.tan(camera.fov * Math.PI / 360) * camera.aspect));
@@ -847,13 +956,13 @@ function atualizar(dt) {
     if (st.queima > 0) { st.queima -= dt; en.vida -= st.queimaDps * dt; }
     if (st.radT > 0) { st.radT -= dt; en.vida -= st.radDps * st.radStack * dt; if (st.radT <= 0) st.radStack = 0; }
     if (en.vida <= 0) { matar(en); continue; }
-    st.lento -= dt; st.congelado -= dt; st.atordoado -= dt; st.puxado -= dt; en.contatoT -= dt;
+    st.lento -= dt; st.congelado -= dt; st.atordoado -= dt; st.puxado -= dt; en.contatoT -= dt; en.danoT -= dt; en.disparoT -= dt;
     const preso = st.congelado > 0 || st.atordoado > 0, x0 = en.pos.x, z0 = en.pos.z;
     if (preso && en.pulo) { en.pulo = null; en.saltoY = 0; }
     if (st.puxado > 0) { const v = st.puxarPara.clone().sub(en.pos).setY(0); if (v.length() > .5) en.pos.addScaledVector(v.normalize(), 14 * dt); }
     else if (!preso) {
       const v = P.pos.clone().sub(en.pos).setY(0), dist = v.length();
-      const vel = en.d.vel * (st.lento > 0 ? 1 - st.lentoAmt : 1), longe = en.d.distancia;
+      const vel = en.d.vel * (st.lento > 0 ? 1 - st.lentoAmt : 1) * (en.ataque ? .2 : 1), longe = en.d.distancia;
       if (en.d.salto) {
         // bote: agacha, salta em arco até perto do jogador e causa dano em área ao cair
         if (en.pulo) {
@@ -874,12 +983,19 @@ function atualizar(dt) {
       if (longe) {
         en.tiroT -= dt;
         if (en.tiroT <= 0 && dist < 20) {
-          en.tiroT = en.chefe ? 1.3 : 2.4;
+          en.tiroT = en.chefe ? 1.3 : 2.4; en.disparoT = .35;
           const d = P.pos.clone().sub(en.pos).setY(0).normalize(), n = en.chefe ? 5 : (en.d.rajada || 1) + (en.elite ? 2 : 0);
           for (let i = 0; i < n; i++) disparar(en.pos.clone().setY(1.2), d.clone().applyAxisAngle(EIXO_Y, n > 1 ? (i / (n - 1) - .5) * .9 : 0), en.d.rajada ? 10 : 13, en.dano, null, .3, 0, en.d.corTiro || 0xff4d6d, true);
         }
       }
-      if (!en.pulo && dist < en.r + .7 && en.contatoT <= 0) { danoJogador(en.dano); en.contatoT = .8; }
+      // corpo a corpo com preparo: arma o golpe (telegrafado), acerta na metade e se recupera
+      if (en.ataque) {
+        const at = en.ataque; at.t += dt;
+        if (!at.feito && at.t >= at.dur * .5) { at.feito = true; if (dist < en.r + 1.4) { danoJogador(en.dano); onda(en.pos.clone().addScaledVector(v.clone().normalize(), en.r), .9, corHex(en.cor)); } }
+        if (at.t >= at.dur) { en.ataque = null; en.contatoT = .3; }
+      } else if (!en.pulo && dist < en.r + (longe ? .7 : 1) && en.contatoT <= 0) {
+        if (longe) { danoJogador(en.dano); en.contatoT = .8; } else en.ataque = { t: 0, dur: en.chefe ? .85 : .6 };
+      }
     }
     for (const o of inimigos) if (o !== en) { const v = en.pos.clone().sub(o.pos).setY(0), d = v.length(), m = en.r + o.r; if (d < m && d > 0) en.pos.addScaledVector(v.normalize(), (m - d) * .5); }
     colidir(en.pos, en.r * .8);
@@ -891,10 +1007,14 @@ function atualizar(dt) {
     const andou = Math.hypot(en.pos.x - x0, en.pos.z - z0) / Math.max(1e-4, dt * en.d.vel);
     en.mov += (clamp(preso ? 0 : andou, 0, 1.5) - en.mov) * Math.min(1, dt * 8);
     if (!preso) en.animT += dt;
+    // vira para o jogador com velocidade limitada; a velocidade de giro vira inclinação no modelo
+    let dy = Math.atan2(P.pos.x - en.pos.x, P.pos.z - en.pos.z) - en.mesh.rotation.y;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    const passo = preso ? 0 : clamp(dy, -dt * 6, dt * 6); en.mesh.rotation.y += passo;
+    en.giro += (passo / Math.max(dt, 1e-4) / 6 - en.giro) * Math.min(1, dt * 6);
     ud.animar(preso ? 0 : dt, en, en.mov, en.animT);
     ud.corpo.scale.lerp(tmp.set(1, 1, 1), .2);
     ud.fg.scale.x = ud.largura * Math.max(0, en.vida / en.vidaMax);
-    en.mesh.lookAt(P.pos.x, 0, P.pos.z);
   }
   // torres
   for (let i = torres.length - 1; i >= 0; i--) {
@@ -920,7 +1040,19 @@ function atualizar(dt) {
     }
     if (fim) { scene.remove(p.mesh); projeteis.splice(i, 1); }
   }
-  inimigos = inimigos.filter(en => { if (en.morto) scene.remove(en.mesh); return !en.morto; });
+  inimigos = inimigos.filter(en => {
+    if (!en.morto) return true;
+    // morte animada: tomba para trás e encolhe (fica no grupo do mundo, que é limpo ao trocar de cena)
+    scene.remove(en.mesh); const ud = en.mesh.userData; ud.fg.visible = false; en.mesh.children.forEach(c => { if (c.isSprite) c.visible = false; });
+    if (mundo) { mundo.add(en.mesh); caindo.push({ en, t: 0, lado: Math.random() < .5 ? -1 : 1 }); }
+    return false;
+  });
+  for (let i = caindo.length - 1; i >= 0; i--) {
+    const c = caindo[i], ud = c.en.mesh.userData; c.t += dt; const k = Math.min(1, c.t / .55), e = 1 - (1 - k) * (1 - k);
+    ud.corpo.rotation.x = -e * 1.35; ud.corpo.rotation.z = c.lado * e * .35; ud.corpo.position.y = Math.sin(k * Math.PI) * .25 * c.en.r;
+    ud.corpo.scale.setScalar(k < .6 ? 1 : 1 - (k - .6) / .4);
+    if (!c.en.mesh.parent || k >= 1) { if (c.en.mesh.parent) c.en.mesh.parent.remove(c.en.mesh); caindo.splice(i, 1); }
+  }
   // loot no chão
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i]; d.t -= dt; d.mesh.rotation.y += dt * 2; d.mesh.position.y = .7 + Math.sin(S.tempo * 3) * .15;

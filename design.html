@@ -101,6 +101,7 @@ baú             → 4 + andar/2 itens, do mais básico ao prêmio final
                   prêmio: Épico, Lendário (18% + 5%/andar) ou Mítico (4% + 2%/andar), nível +1
                   + créditos; inventário cheio → o excedente é vendido automaticamente</pre>
 <p>Ao morrer, o personagem volta ao lobby mantendo nível, itens e créditos. Andares concluídos podem ser repetidos.</p>
+<p><b>Tamanho e cenário das salas.</b> Entrada com raio 10,5, salas de combate entre 13,5 e 16,5, elite 16 e sala do chefe 19 (com um anel de 6 pilares para usar de cobertura). Cada sala tem piso em placas hexagonais nas cores do tema, emblema central (vermelho no chefe, dourado na elite), mureta com friso de luz, pilares com lâmpadas giratórias e um pórtico iluminado em cada saída. Os corredores ganharam guarda-corpo e setas no piso apontando para a próxima sala. Atrás das salas, longe da câmera, ficam torres e rochas flutuando no vazio.</p>
 <div class="tab"><table id="t-andares"></table></div>
 
 <h2 id="lobby">Lobby e mercador</h2>
@@ -134,12 +135,14 @@ créditos por abate = XP do inimigo × 0,5 × (elite 2 · chefe 4) × (1 + andar
 <p>O arquivo fica salvo no navegador (IndexedDB) por classe. No jogo final, o campo <code>modelo</code> em <code>VISUAIS</code> aponta para o arquivo de cada classe.</p>
 
 <h2 id="visual">Direção visual dos personagens</h2>
-<p>Personagens em estilo anime: proporção de cerca de 5 cabeças, sombreamento cel em 3 tons, contorno preto ao redor de cada peça (técnica "inverted hull"), olhos grandes desenhados em textura, cabelo em mechas que balançam com o movimento e roupas em camadas. No protótipo eles são montados por código a partir da tabela <code>VISUAIS</code>; no jogo final, a mesma estrutura serve para modelos feitos em Blender ou VRoid Studio exportados em glTF/VRM.</p>
+<p><b>Estilo atual: cartoon chibi.</b> Cabeça grande (1,6×), tronco e pernas curtos, mãos e pés maiores, cores saturadas em 2 tons e contorno grosso. O esqueleto tem quadril, tronco, cabeça, ombros, cotovelos, pulsos, coxas, joelhos e tornozelos. A animação é procedural: passada com dobra de joelho e pé que empurra o chão, quadril que gira e balança, tronco em contra-rotação, braços com cotovelo, respiração, troca de peso, piscadas, golpes com preparo, impacto e recuperação, mira com as duas mãos e recuo, tranco ao levar dano e inclinação em curvas e investidas.</p>
+<p>Versão anterior: estilo anime com proporção de cerca de 5 cabeças, sombreamento cel em 3 tons, contorno preto ao redor de cada peça (técnica "inverted hull"), olhos grandes desenhados em textura, cabelo em mechas que balançam com o movimento e roupas em camadas. No protótipo eles são montados por código a partir da tabela <code>VISUAIS</code>; no jogo final, a mesma estrutura serve para modelos feitos em Blender ou VRoid Studio exportados em glTF/VRM.</p>
 <div class="tab"><table id="t-visual"></table></div>
 
 <h2 id="inimigos">Inimigos</h2>
 <p>Cada onda de sala traz <code>3 + andar + nº da sala</code> inimigos. A dificuldade parte do nível mínimo do andar: vida +20% e dano +10% por ponto de dificuldade. O chefe do andar é um inimigo base ampliado, com mais vida e tamanho, e guarda o baú do andar; ele pode usar o modelo e a cor de outra espécie (a Flor Carnívora usa o corpo do Cuspidor).</p>
 <p>Os modelos ficam em <code>js/aliens.js</code>: cada espécie é montada com partes articuladas e tem animação própria (patas em tripé na aranha, braços apoiados no chão no Bruto, tentáculos ondulando na água-viva e no Leviatã, asas batendo na vespa, pernas que esticam no bote do Saltador, pétalas que abrem quando o Cuspidor dispara). Ficam parados quando congelados ou atordoados.</p>
+<p><b>Linguagem corporal em combate.</b> Os inimigos corpo a corpo agora <b>armam o golpe</b> (0,6 s; o dano sai na metade, e só se o jogador ainda estiver perto), o que dá tempo de esquivar. Os atiradores carregam o tiro antes de disparar e sofrem recuo. Todos levam um tranco ao apanhar, viram para o jogador com velocidade limitada (inclinando na curva) e, ao morrer, tombam e encolhem. Destaques por espécie: o Drone tem braços-garra com pinça; a Aranha tem patas de 3 segmentos e empina para atacar; o Bruto ergue os dois punhos e golpeia o chão; o Saltador se agacha antes do bote, encolhe as pernas no ar e amortece o pouso; a Vespa ergue o abdome e ferroa; a Água-viva se contrai para atirar; o Cuspidor infla e chicoteia o caule; o Leviatã pisca e move o olho.</p>
 <div class="tab"><table id="t-ini"></table></div>
 
 <h2 id="proximos">Próximos passos sugeridos</h2>
