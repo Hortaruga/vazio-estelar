@@ -40,7 +40,8 @@ const Itens = (() => {
     while (it.bonus.length < nb) { const b = pick(ids); if (!it.bonus.includes(b)) it.bonus.push(b); }
     for (const k in it.stats) it.stats[k] = k === 'velocidade' ? Math.round(it.stats[k] * 100) / 100 : r1(it.stats[k]);
     const dom = Object.keys(it.afin).sort((x, y) => it.afin[y] - it.afin[x])[0];
-    const base = pick(sd.bases);
+    const base = o.base && sd.bases.includes(o.base) ? o.base : pick(sd.bases);
+    it.base = base;
     it.nome = rar.id === 'mitico' ? `${base} «${pick(NOMES_MITICOS)}»`
       : it.conjunto ? `${base} ${CONJUNTOS[it.conjunto].sufixo}`
       : `${base} ${PREFIXO_ELEM[dom]}`;

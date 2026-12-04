@@ -168,11 +168,14 @@ const SLOTS = {
   manoplas:   { nome: 'Manoplas',        lado: 'e', principal: 'ataque',     base: 1.5, bases: ['Manoplas Hidráulicas', 'Luvas de Arco', 'Punhos de Fase', 'Garras Sintéticas'] },
   pernas:     { nome: 'Pernas',          lado: 'e', principal: 'vida',       base: 14,  bases: ['Grevas Blindadas', 'Calças de Fibra', 'Saiote de Placas', 'Coxotes Servo'] },
   botas:      { nome: 'Botas',           lado: 'e', principal: 'velocidade', base: .25, bases: ['Botas Magnéticas', 'Botas de Salto', 'Coturnos de Fase', 'Passos de Plasma'] },
-  arma:       { nome: 'Arma principal',  lado: 'd', principal: 'ataque',     base: 4,   bases: ['Rifle de Pulso', 'Lâmina de Fótons', 'Martelo Gravítico', 'Cajado Psiônico', 'Lança-Seringa', 'Canhão Portátil'] },
+  arma:       { nome: 'Arma principal',  lado: 'd', principal: 'ataque',     base: 4,   bases: ['Rifle de Pulso', 'Lâmina de Fótons', 'Martelo Gravítico', 'Cajado Psiônico', 'Lança-Seringa', 'Canhão Portátil', 'Chave Quântica'] },
   secundaria: { nome: 'Mão secundária',  lado: 'd', principal: 'critico',    base: 1.5, bases: ['Escudo de Fase', 'Pistola de Mão', 'Drone Auxiliar', 'Orbe Focal'] },
   modulo:     { nome: 'Implante',        lado: 'd', principal: 'energia',    base: 12,  bases: ['Implante Neural', 'Chip Tático', 'Processador Quântico', 'Mira Ocular'] },
   nucleo:     { nome: 'Núcleo',          lado: 'd', principal: 'vida',       base: 18,  bases: ['Núcleo Estelar', 'Reator de Bolso', 'Cristal do Vazio', 'Coração Xeno'] }
 };
+
+// arma inicial de cada classe (combina com o visual dela)
+const ARMA_INICIAL = { vanguarda: 'Martelo Gravítico', atirador: 'Rifle de Pulso', tecnomante: 'Chave Quântica', psionico: 'Cajado Psiônico', xenobiologo: 'Lança-Seringa' };
 
 const AFIXOS_ATRIB = [
   { stat: 'ataque', por: 1.6 }, { stat: 'defesa', por: 1.2 }, { stat: 'vida', por: 9 },
@@ -238,12 +241,16 @@ const NOMES_STAT = { vida: 'Vida', energia: 'Energia', ataque: 'Ataque', defesa:
 const PREFIXO_ELEM = { plasma: 'Incandescente', crio: 'Glacial', ion: 'Iônico', grav: 'Gravítico', nano: 'Nanítico', rad: 'Radioativo' };
 
 // ---------- INIMIGOS ----------
+// forma = modelo em js/aliens.js · distancia = mantém distância e atira · salto = dá botes · voa = voa em zigue-zague · rajada = tiros por disparo
 const INIMIGOS = {
   drone:    { nome: 'Drone Sentinela', vida: 34,  dano: 8,  vel: 3.4, def: 2,  xp: 6,  raio: 0.6, cor: 0xff4d6d, forma: 'octa' },
   rastejante:{ nome: 'Rastejante Xeno', vida: 22, dano: 6,  vel: 5.0, def: 0,  xp: 5,  raio: 0.5, cor: 0x9bd63a, forma: 'spike' },
   bruto:    { nome: 'Bruto Blindado',  vida: 130, dano: 16, vel: 2.1, def: 8,  xp: 18, raio: 1.0, cor: 0xffa53d, forma: 'box' },
   artilheiro:{ nome: 'Artilheiro',     vida: 40,  dano: 10, vel: 2.6, def: 3,  xp: 10, raio: 0.6, cor: 0x4ad8ff, forma: 'ico', distancia: 11 },
-  chefe:    { nome: 'Leviatã do Vazio', vida: 900, dano: 25, vel: 2.4, def: 12, xp: 150, raio: 2.2, cor: 0xb67bff, forma: 'boss', distancia: 9 }
+  chefe:    { nome: 'Leviatã do Vazio', vida: 900, dano: 25, vel: 2.4, def: 12, xp: 150, raio: 2.2, cor: 0xb67bff, forma: 'boss', distancia: 9 },
+  saltador: { nome: 'Saltador Xeno',   vida: 48,  dano: 12, vel: 2.4, def: 3,  xp: 11, raio: 0.7, cor: 0x3ad6a0, forma: 'saltador', salto: true },
+  vespa:    { nome: 'Vespa do Vazio',  vida: 18,  dano: 5,  vel: 6.0, def: 0,  xp: 5,  raio: 0.45, cor: 0xffc83a, forma: 'vespa', voa: true },
+  cuspidor: { nome: 'Cuspidor Ácido',  vida: 55,  dano: 9,  vel: 1.3, def: 4,  xp: 12, raio: 0.8, cor: 0x9b5cff, forma: 'cuspidor', distancia: 13, rajada: 3, corTiro: 0xa6ff3d }
 };
 
 // ---------- VISUAL DOS PERSONAGENS (lido por js/modelos.js) ----------
@@ -272,30 +279,30 @@ const VISUAIS = {
 // Um andar é liberado quando o personagem atinge nivelMin E concluiu o andar anterior.
 // salas: quantas salas de combate depois da sala de entrada (a última tem o chefe e o baú).
 // resist/fraco: elementos aos quais os inimigos do andar resistem (efeito e dano reduzidos) ou são fracos (aumentados).
-// chefe: tipo base de inimigo + multiplicadores de vida e tamanho.
+// chefe: tipo base de inimigo + multiplicadores de vida e tamanho; modelo/cor opcionais trocam o visual.
 const ANDARES = [
-  { nome: 'Doca de Atracação', nivelMin: 1, salas: 4, inimigos: ['drone', 'drone', 'rastejante'], resist: [], fraco: [], raio: 22, obstaculos: 4,
+  { nome: 'Doca de Atracação', nivelMin: 1, salas: 4, inimigos: ['drone', 'drone', 'rastejante', 'vespa'], resist: [], fraco: [], raio: 22, obstaculos: 4,
     chefe: { tipo: 'bruto', nome: 'Capataz da Doca', vida: 4, tam: 1.5 }, desc: 'O hangar de entrada da estação abandonada. Drones de segurança ainda patrulham.',
     tema: { fundo: 0x03050d, piso: 0x1d2740, linhas: 0x2f4a7a, borda: 0x5ce1ff, luz: 0xff7a2f, prop: 'caixa', planeta: 0x3b2a7a } },
-  { nome: 'Corredores de Carga', nivelMin: 3, salas: 4, inimigos: ['drone', 'rastejante', 'artilheiro'], resist: [], fraco: ['ion'], raio: 21, obstaculos: 7,
+  { nome: 'Corredores de Carga', nivelMin: 3, salas: 4, inimigos: ['drone', 'rastejante', 'artilheiro', 'vespa'], resist: [], fraco: ['ion'], raio: 21, obstaculos: 7,
     chefe: { tipo: 'artilheiro', nome: 'Torre Viva', vida: 7, tam: 2 }, desc: 'Túneis estreitos cheios de contêineres. Os artilheiros usam a cobertura.',
     tema: { fundo: 0x07060a, piso: 0x2a2620, linhas: 0x5a4a2a, borda: 0xffb43d, luz: 0xffb43d, prop: 'coluna', planeta: 0x6a4a2a } },
-  { nome: 'Estufa Hidropônica', nivelMin: 5, salas: 5, inimigos: ['rastejante', 'rastejante', 'drone', 'artilheiro'], resist: ['rad'], fraco: ['plasma'], raio: 23, obstaculos: 8,
-    chefe: { tipo: 'bruto', nome: 'Flor Carnívora Alfa', vida: 8, tam: 1.9 }, desc: 'Plantas alienígenas tomaram a estufa. Resistem a radiação, mas queimam fácil.',
+  { nome: 'Estufa Hidropônica', nivelMin: 5, salas: 5, inimigos: ['rastejante', 'cuspidor', 'saltador', 'artilheiro', 'vespa'], resist: ['rad'], fraco: ['plasma'], raio: 23, obstaculos: 8,
+    chefe: { tipo: 'bruto', nome: 'Flor Carnívora Alfa', vida: 8, tam: 1.9, modelo: 'cuspidor', cor: 0xff5c8a }, desc: 'Plantas alienígenas tomaram a estufa. Resistem a radiação, mas queimam fácil.',
     tema: { fundo: 0x030a06, piso: 0x1a2b20, linhas: 0x2f6a3a, borda: 0x9bd63a, luz: 0xa6ff3d, prop: 'planta', planeta: 0x2a6a3a } },
-  { nome: 'Reator Criogênico', nivelMin: 7, salas: 5, inimigos: ['drone', 'bruto', 'artilheiro', 'rastejante'], resist: ['crio'], fraco: ['plasma'], raio: 22, obstaculos: 7,
-    chefe: { tipo: 'bruto', nome: 'Golem de Gelo', vida: 10, tam: 2.1 }, desc: 'O resfriamento do reator congelou tudo. Gelo não funciona aqui; fogo sim.',
+  { nome: 'Reator Criogênico', nivelMin: 7, salas: 5, inimigos: ['drone', 'bruto', 'artilheiro', 'saltador'], resist: ['crio'], fraco: ['plasma'], raio: 22, obstaculos: 7,
+    chefe: { tipo: 'bruto', nome: 'Golem de Gelo', vida: 10, tam: 2.1, cor: 0x7fd8ff }, desc: 'O resfriamento do reator congelou tudo. Gelo não funciona aqui; fogo sim.',
     tema: { fundo: 0x040a12, piso: 0x203448, linhas: 0x4a8ab0, borda: 0x7fd8ff, luz: 0x7fd8ff, prop: 'cristal', planeta: 0x3a7aa0 } },
-  { nome: 'Colmeia Xeno', nivelMin: 9, salas: 5, inimigos: ['rastejante', 'rastejante', 'bruto', 'artilheiro'], resist: ['rad', 'nano'], fraco: ['crio'], raio: 24, obstaculos: 9,
-    chefe: { tipo: 'chefe', nome: 'Rainha da Colmeia', vida: 1.4, tam: 1 }, desc: 'Ninho vivo que pulsa nas paredes. A rainha protege os ovos.',
+  { nome: 'Colmeia Xeno', nivelMin: 9, salas: 5, inimigos: ['rastejante', 'vespa', 'vespa', 'saltador', 'bruto', 'cuspidor'], resist: ['rad', 'nano'], fraco: ['crio'], raio: 24, obstaculos: 9,
+    chefe: { tipo: 'chefe', nome: 'Rainha da Colmeia', vida: 1.4, tam: 1, modelo: 'rastejante', cor: 0xff5cc8 }, desc: 'Ninho vivo que pulsa nas paredes. A rainha protege os ovos.',
     tema: { fundo: 0x0a0408, piso: 0x2b1a28, linhas: 0x6a2a5a, borda: 0xff5cc8, luz: 0xa6ff3d, prop: 'casulo', planeta: 0x6a2a5a } },
-  { nome: 'Câmara de Gravidade Zero', nivelMin: 11, salas: 6, inimigos: ['drone', 'artilheiro', 'bruto'], resist: ['grav'], fraco: ['ion'], raio: 24, obstaculos: 8,
-    chefe: { tipo: 'artilheiro', nome: 'Sentinela Orbital', vida: 12, tam: 2.4 }, desc: 'Destroços flutuam por toda parte. Campos gravitacionais não afetam as máquinas daqui.',
+  { nome: 'Câmara de Gravidade Zero', nivelMin: 11, salas: 6, inimigos: ['drone', 'artilheiro', 'bruto', 'vespa'], resist: ['grav'], fraco: ['ion'], raio: 24, obstaculos: 8,
+    chefe: { tipo: 'artilheiro', nome: 'Sentinela Orbital', vida: 12, tam: 2.4, modelo: 'drone', cor: 0xb67bff }, desc: 'Destroços flutuam por toda parte. Campos gravitacionais não afetam as máquinas daqui.',
     tema: { fundo: 0x05030d, piso: 0x221d3a, linhas: 0x4a3a8a, borda: 0xb67bff, luz: 0xb67bff, prop: 'destroco', planeta: 0x4a3a8a } },
-  { nome: 'Forja Estelar', nivelMin: 13, salas: 6, inimigos: ['bruto', 'artilheiro', 'drone', 'rastejante'], resist: ['plasma'], fraco: ['crio'], raio: 23, obstaculos: 7,
-    chefe: { tipo: 'bruto', nome: 'Ferreiro Colossal', vida: 14, tam: 2.4 }, desc: 'Fornalhas alimentadas por uma estrela anã. Tudo aqui suporta calor extremo.',
+  { nome: 'Forja Estelar', nivelMin: 13, salas: 6, inimigos: ['bruto', 'artilheiro', 'drone', 'saltador', 'cuspidor'], resist: ['plasma'], fraco: ['crio'], raio: 23, obstaculos: 7,
+    chefe: { tipo: 'bruto', nome: 'Ferreiro Colossal', vida: 14, tam: 2.4, cor: 0xff7a2f }, desc: 'Fornalhas alimentadas por uma estrela anã. Tudo aqui suporta calor extremo.',
     tema: { fundo: 0x0d0503, piso: 0x3a2018, linhas: 0x8a3a1a, borda: 0xff7a2f, luz: 0xff7a2f, prop: 'coluna', planeta: 0xa04a1a } },
-  { nome: 'Núcleo do Vazio', nivelMin: 15, salas: 6, inimigos: ['drone', 'rastejante', 'bruto', 'artilheiro'], resist: [], fraco: [], raio: 25, obstaculos: 6,
+  { nome: 'Núcleo do Vazio', nivelMin: 15, salas: 6, inimigos: ['drone', 'rastejante', 'bruto', 'artilheiro', 'saltador', 'vespa', 'cuspidor'], resist: [], fraco: [], raio: 25, obstaculos: 6,
     chefe: { tipo: 'chefe', nome: 'Leviatã do Vazio', vida: 2.4, tam: 1.3 }, desc: 'O coração da estação. Algo antigo acordou aqui.',
     tema: { fundo: 0x010103, piso: 0x14121f, linhas: 0x3a2a6a, borda: 0xe6e1fb, luz: 0xb67bff, prop: 'cristal', planeta: 0x1a1030 } }
 ];

@@ -7,6 +7,8 @@ Protótipo de RPG de ação 3D em ambiente espacial, feito em Three.js (r128), s
 
 ## O que tem
 
+- 8 espécies de inimigos com modelo e animação próprios (aranha, gorila-besouro, água-viva, sapo saltador, vespa, planta cuspidora, drone e o Leviatã).
+- Equipamento visível: cada peça equipada aparece no personagem, com formato por tipo e cor por raridade/conjunto.
 - 5 classes base; no nível 5 você funde uma segunda classe (10 híbridos com suprema própria).
 - Itens com afinidades elementais que mudam os efeitos de todas as habilidades, reações elementais e sinergias.
 - Lobby navegável com o mercador e as portas dos 8 andares; cada andar tem salas que liberam em sequência e termina num baú.
@@ -30,6 +32,7 @@ e acesse `http://localhost:8000`.
 |---|---|
 | `js/data.js` | Todos os dados do jogo: classes, fusões, elementos, itens, conjuntos, inimigos, andares |
 | `js/itens.js` | Geração de loot, conjuntos, bônus, preços e baú |
-| `js/modelos.js` | Personagens anime procedurais e importação de glTF/VRM |
+| `js/modelos.js` | Personagens anime procedurais, peças de equipamento visíveis e importação de glTF/VRM |
+| `js/aliens.js` | Modelos e animações dos inimigos |
 | `js/game.js` | Motor: lobby, masmorra, combate, HUD, controles |
 | `js/interface.js` | Painel do personagem, loja e baú |

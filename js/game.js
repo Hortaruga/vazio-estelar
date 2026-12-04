@@ -328,26 +328,21 @@ function criarBau(s) {
 
 // ---------------- INIMIGOS (modelo) ----------------
 const corHex = s => new THREE.Color(s);
-function criarInimigo(t, tam = 1, elite) {
-  const d = INIMIGOS[t], g = new THREE.Group();
-  const mat = new THREE.MeshToonMaterial({ color: d.cor, emissive: d.cor, emissiveIntensity: .15 });
-  const corpo = new THREE.Group(); let m;
-  if (d.forma === 'octa') { m = new THREE.Mesh(new THREE.OctahedronGeometry(d.raio), mat); const an = new THREE.Mesh(new THREE.TorusGeometry(d.raio * 1.1, .06, 6, 20), Modelos.toon('#3a3f4f')); an.rotation.x = Math.PI / 2; corpo.add(an); }
-  else if (d.forma === 'spike') { m = new THREE.Mesh(new THREE.DodecahedronGeometry(d.raio, 0), mat); for (let i = 0; i < 4; i++) { const p = new THREE.Mesh(new THREE.ConeGeometry(.1, .5, 5), mat); p.position.set(Math.sin(i * 1.57) * d.raio * .8, -.2, Math.cos(i * 1.57) * d.raio * .8); p.rotation.set(Math.cos(i * 1.57) * 2.4, 0, -Math.sin(i * 1.57) * 2.4); corpo.add(p); } }
-  else if (d.forma === 'box') { m = new THREE.Mesh(new THREE.BoxGeometry(d.raio * 1.6, d.raio * 1.4, d.raio * 1.6), mat); for (const l of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.4, .9, .4), Modelos.toon('#5a4a3a')); b.position.set(l * d.raio * 1.1, -.1, .2); corpo.add(b); } }
-  else if (d.forma === 'ico') { m = new THREE.Mesh(new THREE.IcosahedronGeometry(d.raio, 0), mat); const c = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, 1, 6), Modelos.toon('#22252e')); c.rotation.x = Math.PI / 2; c.position.z = d.raio; corpo.add(c); }
-  else { m = new THREE.Mesh(new THREE.TorusKnotGeometry(d.raio * .7, d.raio * .25, 80, 10), mat); }
-  corpo.add(m);
-  const olho = new THREE.Mesh(new THREE.SphereGeometry(d.raio * (d.forma === 'boss' ? .3 : .22), 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe45c }));
-  olho.position.set(0, d.forma === 'boss' ? d.raio * .9 : 0, d.raio * .85); corpo.add(olho);
-  if (elite) { const coroa = new THREE.Mesh(new THREE.TorusGeometry(d.raio * .6, .07, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffb43d })); coroa.rotation.x = Math.PI / 2; coroa.position.y = d.raio + .3; corpo.add(coroa); }
-  corpo.position.y = d.raio + .3; g.add(corpo);
-  corpo.traverse(o => { if (o.isMesh && o.material.isMeshBasicMaterial) o.userData.semContorno = true; });
-  Modelos.contornar(corpo, .035);
+// os modelos ficam em aliens.js; aqui entram escala, coroa de elite e barra de vida
+function criarInimigo(t, tam = 1, elite, visual) {
+  const d = INIMIGOS[t], g = new THREE.Group(), cor = visual && visual.cor != null ? visual.cor : d.cor;
+  const corpo = new THREE.Group(); g.add(corpo);
+  const modelo = new THREE.Group(); corpo.add(modelo);
+  const a = Aliens.criar((visual && visual.modelo) || d.forma, modelo, cor), k = d.raio / a.raio;
+  modelo.scale.setScalar(k);
+  Modelos.contornar(modelo, .032 / k);
+  for (const m of a.mats) { m.userData.c0 = m.emissive.getHex(); m.userData.e0 = m.emissiveIntensity; }
+  const alt = a.altura * k;
+  if (elite) { const coroa = new THREE.Mesh(new THREE.TorusGeometry(.32, .06, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffb43d })); coroa.rotation.x = Math.PI / 2; coroa.position.y = alt + .25; corpo.add(coroa); }
   const bg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x220000 })), fg = new THREE.Sprite(new THREE.SpriteMaterial({ color: elite ? 0xffb43d : 0xff4d6d }));
-  for (const s of [bg, fg]) { s.center.set(0, .5); s.scale.set(d.raio * 2, .14, 1); s.position.set(-d.raio, d.raio * 2 + .9, 0); g.add(s); }
+  for (const s of [bg, fg]) { s.center.set(0, .5); s.scale.set(d.raio * 2, .14, 1); s.position.set(-d.raio, alt + .55, 0); g.add(s); }
   g.scale.setScalar(tam);
-  g.userData = { corpo, mat, fg, largura: d.raio * 2 };
+  g.userData = { corpo, mats: a.mats, animar: a.animar, fg, largura: d.raio * 2 };
   return g;
 }
 function gerarInimigo(tipo, sala) {
@@ -355,15 +350,16 @@ function gerarInimigo(tipo, sala) {
   const t = chefe ? A.chefe.tipo : elite ? pick(A.inimigos.filter(x => x !== 'rastejante').concat(['bruto'])) : tipo, d = INIMIGOS[t];
   const tam = chefe ? A.chefe.tam : elite ? 1.35 : 1, iS = S.salas.indexOf(sala);
   const dif = A.nivelMin + iS * .45, mv = (1 + (dif - 1) * .2) * (chefe ? A.chefe.vida : elite ? 3 : 1);
-  const mesh = criarInimigo(t, tam, elite);
+  const visual = chefe ? A.chefe : null, mesh = criarInimigo(t, tam, elite, visual);
   let pos, tent = 0;
   do { const a = rnd(0, 6.28), dd = rnd(sala.r * .45, sala.r - 1.8); pos = sala.c.clone().add(V3(Math.cos(a) * dd, 0, Math.sin(a) * dd)); }
   while (tent++ < 25 && (plano2(pos, P.pos) < 6 || bateObstaculo(pos)));
   mesh.position.copy(pos); scene.add(mesh);
   const en = { tipo: t, d, mesh, pos: mesh.position, r: d.raio * tam, chefe, elite, sala, nome: chefe ? A.chefe.nome : elite ? `${d.nome} Elite` : d.nome,
     vida: d.vida * mv, vidaMax: d.vida * mv, esc: 1 + (dif - 1) * .05, dano: d.dano * (1 + (dif - 1) * .1) * (chefe ? 1.3 : elite ? 1.25 : 1), xpMult: (1 + dif * .1) * (elite ? 2.5 : 1),
+    cor: visual && visual.cor != null ? visual.cor : d.cor, mov: 0, animT: rnd(0, 10), semente: rnd(0, 6.28), saltoT: rnd(.8, 2), saltoY: 0, pulo: null,
     contatoT: 0, tiroT: rnd(1, 2.5), st: { queima: 0, queimaDps: 0, lento: 0, lentoAmt: 0, congelado: 0, atordoado: 0, puxado: 0, radStack: 0, radT: 0, radDps: 0 } };
-  inimigos.push(en); burst(pos, d.cor, 10, .6);
+  inimigos.push(en); burst(pos, en.cor, 10, .6);
   if (chefe) { S.chefe = en; onda(pos, 6, corHex('#ff4d6d')); }
 }
 
@@ -438,6 +434,7 @@ function criarModeloJogador() {
     ? Modelos.deGLTF(P.modelo.gltf, { girar: P.modelo.girar, toon: P.modelo.toon, estilo: P.visual.estilo })
     : Modelos.criar(P.visual);
   if (P.secundaria) Modelos.recolorir(m, CLASSES[P.secundaria].cor);
+  Modelos.vestir(m, P.equip);
   return m;
 }
 function reconstruirJogador() {
@@ -467,7 +464,7 @@ function iniciar(classe) {
   P = { classe, visual: JSON.parse(JSON.stringify(VISUAIS[classe])), modelo: null, secundaria: null, fusao: null, nivel: 1, xp: 0, creditos: 60,
         vida: 0, energia: 0, escudo: 0, escudoT: 0, curas: [], pos: V3(0, 0, 8), recargas: {}, basicoT: 0, dash: null, invT: 0, concluidos: new Set(),
         equip: Object.fromEntries(Object.keys(SLOTS).map(k => [k, null])), inv: [], mesh: null };
-  P.equip.arma = Itens.gerar(1, { slot: 'arma', rar: 'comum' }); P.equip.peito = Itens.gerar(1, { slot: 'peito', rar: 'comum' });
+  P.equip.arma = Itens.gerar(1, { slot: 'arma', rar: 'comum', base: ARMA_INICIAL[classe] }); P.equip.peito = Itens.gerar(1, { slot: 'peito', rar: 'comum' });
   P.inv.push(Itens.gerar(1, { max: 'incomum' }), Itens.gerar(1, { rar: 'raro' }), Itens.gerar(1, { rar: 'incomum', slot: 'botas' }));
   invalidar(); const s = stats(); P.vida = s.vida; P.energia = s.energia;
   reconstruirJogador();
@@ -571,7 +568,7 @@ function desequipar(slot) {
   if (!P.equip[slot]) return; if (P.inv.length >= CAPACIDADE_INVENTARIO) return aviso('Inventário cheio', true);
   P.inv.push(P.equip[slot]); P.equip[slot] = null; aposEquipar();
 }
-function aposEquipar() { invalidar(); const s = stats(); P.vida = S.fase === 'lobby' ? s.vida : Math.min(P.vida, s.vida); P.energia = Math.min(P.energia, s.energia); montarBarra(); }
+function aposEquipar() { invalidar(); if (P.mesh) reconstruirJogador(); const s = stats(); P.vida = S.fase === 'lobby' ? s.vida : Math.min(P.vida, s.vida); P.energia = Math.min(P.energia, s.energia); montarBarra(); }
 function recolherBau(itens, creditos) {
   let vendidos = 0;
   for (const it of itens) { if (P.inv.length < CAPACIDADE_INVENTARIO) P.inv.push(it); else { P.creditos += Itens.venda(it); vendidos++; } }
@@ -710,7 +707,7 @@ function matar(en) {
   if (en.morto) return; en.morto = true; S.abates++;
   if (en.st.queima > 0 && en.st.explode) { const m = tem('supernova') ? .39 : .3; for (const o of inimigos) if (!o.morto && o.pos.distanceTo(en.pos) < 4) aplicarDano(o, en.vidaMax * m, '#ff7a2f'); onda(en.pos, 4, corHex('#ff7a2f')); }
   if (en.st.radStack > 0 && en.st.radSpread) for (const o of inimigos) if (!o.morto && o.pos.distanceTo(en.pos) < 5) { o.st.radStack = Math.min(tem('pragaMax') ? 8 : 5, o.st.radStack + en.st.radStack); o.st.radT = 4; o.st.radDps = en.st.radDps; }
-  burst(en.pos, en.d.cor, en.chefe ? 60 : 18, en.r);
+  burst(en.pos, en.cor, en.chefe ? 60 : 18, en.r);
   ganharXp(Math.round(en.d.xp * en.xpMult * (en.chefe ? 3 : 1)));
   const cr = Math.round(en.d.xp * .5 * (en.chefe ? 4 : en.elite ? 2 : 1) * (1 + S.iAndar * .3));
   P.creditos += cr; numero(en.pos.clone().setY(2), `+₢${cr}`, '#ffb43d');
@@ -851,30 +848,51 @@ function atualizar(dt) {
     if (st.radT > 0) { st.radT -= dt; en.vida -= st.radDps * st.radStack * dt; if (st.radT <= 0) st.radStack = 0; }
     if (en.vida <= 0) { matar(en); continue; }
     st.lento -= dt; st.congelado -= dt; st.atordoado -= dt; st.puxado -= dt; en.contatoT -= dt;
-    const preso = st.congelado > 0 || st.atordoado > 0;
+    const preso = st.congelado > 0 || st.atordoado > 0, x0 = en.pos.x, z0 = en.pos.z;
+    if (preso && en.pulo) { en.pulo = null; en.saltoY = 0; }
     if (st.puxado > 0) { const v = st.puxarPara.clone().sub(en.pos).setY(0); if (v.length() > .5) en.pos.addScaledVector(v.normalize(), 14 * dt); }
     else if (!preso) {
       const v = P.pos.clone().sub(en.pos).setY(0), dist = v.length();
       const vel = en.d.vel * (st.lento > 0 ? 1 - st.lentoAmt : 1), longe = en.d.distancia;
-      if (longe && dist < longe) v.negate();
-      if (!longe || Math.abs(dist - longe) > 1) en.pos.addScaledVector(v.normalize(), vel * dt);
+      if (en.d.salto) {
+        // bote: agacha, salta em arco até perto do jogador e causa dano em área ao cair
+        if (en.pulo) {
+          const pl = en.pulo; pl.t += dt; const k = Math.min(1, pl.t / pl.dur);
+          en.pos.addScaledVector(pl.dir, pl.vel * dt); en.saltoY = Math.sin(k * Math.PI) * 1.5;
+          if (k >= 1) { en.pulo = null; en.saltoY = 0; onda(en.pos, 1.8, corHex(en.cor)); if (plano2(en.pos, P.pos) < en.r + 1.5) { danoJogador(en.dano * 1.2); en.contatoT = .8; } }
+        } else {
+          en.saltoT -= dt;
+          if (en.saltoT <= 0 && dist < 11 && dist > 2.2) { en.pulo = { t: 0, dur: .6, dir: v.clone().normalize(), vel: Math.min(dist - 1, 8) / .6 }; en.saltoT = rnd(1.6, 2.6); }
+          else en.pos.addScaledVector(v.clone().normalize(), vel * dt * (en.saltoT < .5 ? .2 : 1));
+        }
+      } else {
+        if (longe && dist < longe) v.negate();
+        if (!longe || Math.abs(dist - longe) > 1) en.pos.addScaledVector(v.clone().normalize(), vel * dt);
+        // voadores fazem zigue-zague
+        if (en.d.voa) en.pos.addScaledVector(tmp.set(-v.z, 0, v.x).normalize(), Math.sin(S.tempo * 3.5 + en.semente) * vel * .9 * dt);
+      }
       if (longe) {
         en.tiroT -= dt;
         if (en.tiroT <= 0 && dist < 20) {
           en.tiroT = en.chefe ? 1.3 : 2.4;
-          const d = P.pos.clone().sub(en.pos).setY(0).normalize(), n = en.chefe ? 5 : en.elite ? 3 : 1;
-          for (let i = 0; i < n; i++) disparar(en.pos.clone().setY(1), d.clone().applyAxisAngle(EIXO_Y, n > 1 ? (i / (n - 1) - .5) * .9 : 0), 13, en.dano, null, .3, 0, 0xff4d6d, true);
+          const d = P.pos.clone().sub(en.pos).setY(0).normalize(), n = en.chefe ? 5 : (en.d.rajada || 1) + (en.elite ? 2 : 0);
+          for (let i = 0; i < n; i++) disparar(en.pos.clone().setY(1.2), d.clone().applyAxisAngle(EIXO_Y, n > 1 ? (i / (n - 1) - .5) * .9 : 0), en.d.rajada ? 10 : 13, en.dano, null, .3, 0, en.d.corTiro || 0xff4d6d, true);
         }
       }
-      if (dist < en.r + .7 && en.contatoT <= 0) { danoJogador(en.dano); en.contatoT = .8; }
+      if (!en.pulo && dist < en.r + .7 && en.contatoT <= 0) { danoJogador(en.dano); en.contatoT = .8; }
     }
     for (const o of inimigos) if (o !== en) { const v = en.pos.clone().sub(o.pos).setY(0), d = v.length(), m = en.r + o.r; if (d < m && d > 0) en.pos.addScaledVector(v.normalize(), (m - d) * .5); }
     colidir(en.pos, en.r * .8);
     const dc = plano2(en.pos, en.sala.c), lim = en.sala.r - .8 - en.r * .5;
     if (dc > lim) { en.pos.x = en.sala.c.x + (en.pos.x - en.sala.c.x) / dc * lim; en.pos.z = en.sala.c.z + (en.pos.z - en.sala.c.z) / dc * lim; }
-    const ud = en.mesh.userData, cor = st.congelado > 0 ? 0x7fd8ff : st.queima > 0 ? 0xff7a2f : st.radStack > 0 ? 0xa6ff3d : st.lento > 0 ? 0x4a8cff : st.atordoado > 0 ? 0xb67bff : en.d.cor;
-    ud.mat.emissive.setHex(cor); ud.mat.emissiveIntensity = cor === en.d.cor ? .15 : .9;
-    ud.corpo.rotation.y += dt * (preso ? 0 : 2); ud.corpo.scale.lerp(tmp.set(1, 1, 1), .2);
+    const ud = en.mesh.userData, cor = st.congelado > 0 ? 0x7fd8ff : st.queima > 0 ? 0xff7a2f : st.radStack > 0 ? 0xa6ff3d : st.lento > 0 ? 0x4a8cff : st.atordoado > 0 ? 0xb67bff : null;
+    for (const m of ud.mats) { m.emissive.setHex(cor == null ? m.userData.c0 : cor); m.emissiveIntensity = cor == null ? m.userData.e0 : .8; }
+    // animação do bicho: velocidade real de deslocamento (0..1,5), parada quando congelado/atordoado
+    const andou = Math.hypot(en.pos.x - x0, en.pos.z - z0) / Math.max(1e-4, dt * en.d.vel);
+    en.mov += (clamp(preso ? 0 : andou, 0, 1.5) - en.mov) * Math.min(1, dt * 8);
+    if (!preso) en.animT += dt;
+    ud.animar(preso ? 0 : dt, en, en.mov, en.animT);
+    ud.corpo.scale.lerp(tmp.set(1, 1, 1), .2);
     ud.fg.scale.x = ud.largura * Math.max(0, en.vida / en.vidaMax);
     en.mesh.lookAt(P.pos.x, 0, P.pos.z);
   }

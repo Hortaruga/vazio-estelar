@@ -36,7 +36,7 @@ kbd{font:600 12px "Chakra Petch",monospace;border:1px solid var(--line);border-r
 <main>
 <h1>Vazio <span>Estelar</span> — documento de design</h1>
 <p class="res"><b>Premissa:</b> RPG de ação 3D em ambiente espacial. O jogador começa em uma de 5 classes base, funde uma segunda classe ao evoluir e cada item equipado carrega afinidades elementais que definem quais efeitos todas as habilidades aplicam e com que força. <a href="index.html">Jogar o protótipo</a>.</p>
-<nav class="scroll"><a href="#pilares">Pilares</a><a href="#classes">Classes</a><a href="#evolucao">Evolução</a><a href="#fusoes">Fusões</a><a href="#itens">Itens e efeitos</a><a href="#reacoes">Reações</a><a href="#loot">Loot e combinações</a><a href="#dungeon">Dungeon</a><a href="#lobby">Lobby e mercador</a><a href="#inventario">Inventário</a><a href="#modelos">Modelos 3D</a><a href="#visual">Visual</a><a href="#inimigos">Inimigos</a><a href="#proximos">Próximos passos</a></nav>
+<nav class="scroll"><a href="#pilares">Pilares</a><a href="#classes">Classes</a><a href="#evolucao">Evolução</a><a href="#fusoes">Fusões</a><a href="#itens">Itens e efeitos</a><a href="#reacoes">Reações</a><a href="#loot">Loot e combinações</a><a href="#dungeon">Dungeon</a><a href="#lobby">Lobby e mercador</a><a href="#inventario">Inventário</a><a href="#visual-equip">Equipamento visível</a><a href="#modelos">Modelos 3D</a><a href="#visual">Visual</a><a href="#inimigos">Inimigos</a><a href="#proximos">Próximos passos</a></nav>
 
 <h2 id="pilares">Pilares</h2>
 <ol>
@@ -119,6 +119,11 @@ créditos por abate = XP do inimigo × 0,5 × (elite 2 · chefe 4) × (1 + andar
 <li><b>Modelo 3D:</b> importação de arquivo próprio (seção abaixo).</li>
 </ul>
 
+<h2 id="visual-equip">Equipamento visível</h2>
+<p>Cada item equipado vira uma peça no corpo do personagem, presa ao osso certo, então dá para ver de longe o que ele está usando. O <b>formato</b> vem do tipo do item (cada espaço tem 4 a 7 tipos, como Capacete de Vácuo, Tiara Neural ou Manto de Fase). O <b>brilho</b> usa a cor da raridade, ou a cor do elemento se a peça for de um conjunto. O <b>metal</b> vai do cinza (Comum) ao dourado (Lendário) e ao carmim (Mítico). Com algum Lendário equipado aparece um anel de aura no chão; com Mítico, dois anéis girando.</p>
+<p>A arma equipada substitui a arma padrão da classe na mão. Cada classe começa com a arma que combina com ela (martelo, rifle, chave com drone, cajado, seringa). Peças com movimento: capa que balança ao andar, anel do Processador Quântico, orbe orbitando a mão, drone auxiliar flutuando e chamas das botas.</p>
+<div class="tab"><table id="t-pecas"></table></div>
+
 <h2 id="modelos">Modelos 3D importados</h2>
 <p>O jogo aceita <b>.glb</b> e <b>.vrm</b> (um arquivo, texturas embutidas). O modelo é normalizado para a altura do personagem, convertido para sombreamento toon com contorno (opcional) e animado assim:</p>
 <ul>
@@ -133,14 +138,15 @@ créditos por abate = XP do inimigo × 0,5 × (elite 2 · chefe 4) × (1 + andar
 <div class="tab"><table id="t-visual"></table></div>
 
 <h2 id="inimigos">Inimigos</h2>
-<p>Cada onda de sala traz <code>3 + andar + nº da sala</code> inimigos. A dificuldade parte do nível mínimo do andar: vida +20% e dano +10% por ponto de dificuldade. O chefe do andar é um inimigo base ampliado, com mais vida e tamanho, e guarda o baú do andar.</p>
+<p>Cada onda de sala traz <code>3 + andar + nº da sala</code> inimigos. A dificuldade parte do nível mínimo do andar: vida +20% e dano +10% por ponto de dificuldade. O chefe do andar é um inimigo base ampliado, com mais vida e tamanho, e guarda o baú do andar; ele pode usar o modelo e a cor de outra espécie (a Flor Carnívora usa o corpo do Cuspidor).</p>
+<p>Os modelos ficam em <code>js/aliens.js</code>: cada espécie é montada com partes articuladas e tem animação própria (patas em tripé na aranha, braços apoiados no chão no Bruto, tentáculos ondulando na água-viva e no Leviatã, asas batendo na vespa, pernas que esticam no bote do Saltador, pétalas que abrem quando o Cuspidor dispara). Ficam parados quando congelados ou atordoados.</p>
 <div class="tab"><table id="t-ini"></table></div>
 
 <h2 id="proximos">Próximos passos sugeridos</h2>
 <ol>
 <li><b>Motor definitivo.</b> O protótipo usa Three.js no navegador para validar regras rápido. Para o jogo completo, Godot 4 (gratuito, leve, bom para 3D estilizado) ou Unity (mais assets e ferramentas de loja). A camada de dados (<code>data.js</code>) migra direto para JSON ou ScriptableObjects.</li>
 <li><b>Mais tipos de sala:</b> tesouro, armadilha, altar de fusão, desafio cronometrado; modificadores aleatórios por andar e andares infinitos após o 8.</li>
-<li><b>Peças de equipamento visíveis no modelo</b> (capacete, manoplas e arma mudam a malha), anexadas aos ossos.</li>
+<li><b>Peças visíveis também em modelos importados</b> (hoje só a aura de raridade aparece neles).</li>
 <li><b>Tríade e talentos</b> no nível 15, com uma árvore por elemento.</li>
 <li><b>Forja:</b> desmontar itens em materiais e rerrolar afixos ou trocar o conjunto de uma peça.</li>
 <li><b>Salvamento do progresso, áudio e balanceamento</b> com planilha de DPS por build.</li>
@@ -166,8 +172,10 @@ $('#t-andares').innerHTML = '<tr><th>#</th><th>Andar</th><th>Nível</th><th>Sala
 $('#t-slots').innerHTML = '<tr><th>Espaço</th><th>Lado no boneco</th><th>Atributo principal</th><th>Exemplos</th></tr>' + Object.values(SLOTS).map(x => `<tr><td><b>${x.nome}</b></td><td>${x.lado === 'e' ? 'esquerda' : 'direita'}</td><td>${N[x.principal]} (base ${x.base})</td><td><small>${x.bases.join(', ')}</small></td></tr>`).join('');
 $('#t-conj').innerHTML = '<tr><th>Conjunto</th><th>Elemento</th><th>2 peças</th><th>4 peças</th><th>6 peças</th></tr>' + Object.values(CONJUNTOS).map(c => `<tr><td><b>${c.nome}</b></td><td>${el(c.elem)}</td><td>${c.b2.desc}</td><td>${c.b4.desc}</td><td>${c.b6.desc}</td></tr>`).join('');
 $('#t-bonus').innerHTML = '<tr><th>Bônus único</th><th>Efeito</th></tr>' + Object.values(BONUS_UNICOS).map(b => `<tr><td><b>${b.nome}</b></td><td>${b.desc}</td></tr>`).join('');
+$('#t-pecas').innerHTML = '<tr><th>Espaço</th><th>Tipos (cada um com visual próprio)</th></tr>' + Object.values(SLOTS).map(x => `<tr><td><b>${x.nome}</b></td><td>${x.bases.join(' · ')}</td></tr>`).join('');
 $('#t-visual').innerHTML = '<tr><th>Classe</th><th>Corpo e cabelo</th><th>Roupa</th><th>Acessórios</th><th>Arma</th></tr>' + Object.entries(VISUAIS).map(([k, v]) => `<tr><td><b style="color:${CLASSES[k].cor}">${CLASSES[k].nome}</b></td><td>${v.corpo === 'f' ? 'Feminino' : 'Masculino'}, cabelo ${v.cabelo}</td><td>${v.roupa.tipo}</td><td>${v.acessorios.join(', ')}</td><td>${v.arma}</td></tr>`).join('');
-$('#t-ini').innerHTML = '<tr><th>Inimigo</th><th>Vida</th><th>Dano</th><th>Velocidade</th><th>Comportamento</th></tr>' + Object.values(INIMIGOS).map(i => `<tr><td>${i.nome}</td><td>${i.vida}</td><td>${i.dano}</td><td>${i.vel}</td><td>${i.distancia ? 'Mantém distância e atira' : 'Corpo a corpo'}</td></tr>`).join('');
+$('#t-ini').innerHTML = '<tr><th>Inimigo</th><th>Vida</th><th>Dano</th><th>Velocidade</th><th>Comportamento</th></tr>' + Object.values(INIMIGOS).map(i => `<tr><td>${i.nome}</td><td>${i.vida}</td><td>${i.dano}</td><td>${i.vel}</td><td>${i.salto ? 'Dá botes: salta em arco e causa dano em área ao cair' : i.voa ? 'Voa em zigue-zague, rápido e frágil' : i.distancia ? `Mantém distância e atira${i.rajada ? ` (rajada de ${i.rajada})` : ''}` : 'Corpo a corpo'}</td></tr>`).join('')
+  + '<tr><th colspan="5">Chefes</th></tr>' + ANDARES.map(A => `<tr><td><b>${A.chefe.nome}</b><br><small>${A.nome}</small></td><td>${INIMIGOS[A.chefe.tipo].vida} × ${A.chefe.vida}</td><td>${INIMIGOS[A.chefe.tipo].dano}</td><td>${INIMIGOS[A.chefe.tipo].vel}</td><td>Base: ${INIMIGOS[A.chefe.tipo].nome} · modelo ${A.chefe.modelo || A.chefe.tipo} · tamanho ×${A.chefe.tam}</td></tr>`).join('');
 }
 </script>
 </body>

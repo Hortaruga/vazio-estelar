@@ -66,7 +66,7 @@ function renderEquip() {
   const s = J.stats();
   $('#mini-stats').innerHTML = Object.keys(NOMES_STAT).map(k => `<span><small>${NOMES_STAT[k]}</small><b>${fmt(k, s[k])}</b></span>`).join('');
   const cj = Itens.conjuntos(P.equip);
-  $('#mini-conj').innerHTML = cj.length ? cj.map(c => `<span class="cj${c.n >= 2 ? ' on' : ''}" style="--c:${ELEMENTOS[c.def.elem].cor}">◆ ${esc(c.def.nome)} ${c.n}/6</span>`).join('') : '<span class="vazio-txt">Nenhuma peça de conjunto equipada</span>';
+  $('#mini-conj').innerHTML = cj.length ? cj.map(c => `<span class="cj${c.n >= 2 ? ' on' : ''}" style="--c:${ELEMENTOS[c.def.elem].cor}">◆ ${esc(c.def.nome)} ${Math.min(c.n, 6)}/6</span>`).join('') : '<span class="vazio-txt">Nenhuma peça de conjunto equipada</span>';
   // filtros e inventário
   const usados = new Set(P.inv.map(i => i.slot));
   $('#filtros').innerHTML = `<button class="filtro" data-f="todos" aria-pressed="${filtro === 'todos'}">Todos <small>${P.inv.length}</small></button>`
@@ -99,7 +99,7 @@ function linhasItem(it, cmp) {
 function blocoConjunto(it, equip) {
   if (!it.conjunto) return '';
   const C = CONJUNTOS[it.conjunto], n = Object.values(equip).filter(x => x && x.conjunto === it.conjunto).length;
-  return `<div class="conj" style="--c:${ELEMENTOS[C.elem].cor}"><b>◆ ${esc(C.nome)}</b> <small>${n}/6 equipadas</small>
+  return `<div class="conj" style="--c:${ELEMENTOS[C.elem].cor}"><b>◆ ${esc(C.nome)}</b> <small>${Math.min(n, 6)}/6 equipadas</small>
     <ul>${[2, 4, 6].map(k => `<li class="${n >= k ? 'on' : ''}"><span>${k} peças</span> ${esc(C['b' + k].desc)}</li>`).join('')}</ul></div>`;
 }
 function blocoBonus(it) {
@@ -153,7 +153,7 @@ function renderAtrib() {
   const cj = Itens.conjuntos(P.equip);
   $('#p-conj').innerHTML = Object.entries(CONJUNTOS).map(([id, C]) => {
     const n = (cj.find(c => c.id === id) || { n: 0 }).n;
-    return `<li class="${n ? '' : 'apagado'}" style="--c:${ELEMENTOS[C.elem].cor}"><b>◆ ${esc(C.nome)}</b> <small>${n}/6 · ${ELEMENTOS[C.elem].nome}</small>
+    return `<li class="${n ? '' : 'apagado'}" style="--c:${ELEMENTOS[C.elem].cor}"><b>◆ ${esc(C.nome)}</b> <small>${Math.min(n, 6)}/6 · ${ELEMENTOS[C.elem].nome}</small>
       <ul>${[2, 4, 6].map(k => `<li class="${n >= k ? 'on' : ''}"><span>${k}</span> ${esc(C['b' + k].desc)}</li>`).join('')}</ul></li>`;
   }).join('');
   const bon = [...new Set(Object.values(P.equip).flatMap(i => i ? i.bonus : []))];

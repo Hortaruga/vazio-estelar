@@ -254,8 +254,9 @@ const Modelos = (() => {
         const lz = new THREE.Mesh(new THREE.CircleGeometry(.03, 10), acc); lz.position.set(l * .2, -.14, .2); lz.rotation.y = l * .9; lz.userData.semContorno = true; hc.add(lz); }
     }
 
-    // arma na mão direita
-    arma(J.maoD, v, u, acc, raiz);
+    // arma na mão direita (a padrão some quando há uma arma equipada: ver vestir)
+    u.armaPadrao = arma(J.maoD, v, u, acc, raiz); u.dronePadrao = u.drone; u.orbePadrao = u.orbe;
+    u.hc = hc;
     contornar(raiz);
     return raiz;
   }
@@ -294,8 +295,231 @@ const Modelos = (() => {
       const ag = new THREE.Mesh(new THREE.ConeGeometry(.02, .35, 6), toon('#c5ccd8')); ag.rotation.x = Math.PI; ag.position.y = -.74; g.add(ag);
       for (const y of [-.27, -.57]) { const a = cil(.07, .07, .03, metal, 12); a.position.y = y; g.add(a); }
       g.rotation.x = .2;
+    } else if (v.arma === 'lamina') { // lâmina de fótons
+      const cabo = cil(.028, .03, .22, metal, 8); cabo.position.y = .02; g.add(cabo);
+      const guarda = caixa(.2, .04, .07, toon('#c9a43a')); guarda.position.y = -.1; g.add(guarda);
+      const lam = glow(caixa(.07, .78, .02, acc)); lam.position.y = -.52; g.add(lam);
+      const nucleo = glow(caixa(.03, .74, .025, brilho('#ffffff'))); nucleo.position.y = -.52; g.add(nucleo);
+      g.rotation.x = .3;
+    } else if (v.arma === 'canhao') { // canhão portátil
+      const corpo = cil(.09, .11, .5, metal, 12); corpo.position.y = -.25; g.add(corpo);
+      const boca = cil(.12, .12, .08, toon('#22252e'), 12); boca.position.y = -.52; g.add(boca);
+      for (const y of [-.12, -.3]) { const a = em(glow(new THREE.Mesh(new THREE.TorusGeometry(.105, .015, 6, 16), acc)), 0, y, 0); a.rotation.x = Math.PI / 2; g.add(a); }
+      const cano = glow(cil(.06, .06, .02, acc, 12)); cano.position.y = -.565; g.add(cano);
+      g.rotation.x = .15;
     }
     return g;
+  }
+
+  // ============================================================
+  //  EQUIPAMENTO VISÍVEL — cada item equipado vira uma peça no corpo.
+  //  O formato vem do tipo-base do item (ex.: "Capacete de Vácuo"), a cor do brilho vem da
+  //  raridade (ou do elemento, se for peça de conjunto) e o metal escurece/dourará conforme a raridade.
+  // ============================================================
+  const METAL_RAR = { comum: '#6b7385', incomum: '#5d7a66', raro: '#506a94', epico: '#68548a', lendario: '#b08b3e', mitico: '#9a3d62' };
+  const ARMA_BASE = { 'Rifle de Pulso': 'rifle', 'Lâmina de Fótons': 'lamina', 'Martelo Gravítico': 'martelo', 'Cajado Psiônico': 'cajado', 'Lança-Seringa': 'seringa', 'Canhão Portátil': 'canhao', 'Chave Quântica': 'chave' };
+  const baseDe = it => it.base || (SLOTS[it.slot].bases.find(b => it.nome.startsWith(b)) || SLOTS[it.slot].bases[0]);
+  function coresItem(it) {
+    const rar = RARIDADES.find(r => r.id === it.rar) || RARIDADES[0];
+    const cj = it.conjunto && CONJUNTOS[it.conjunto], gcor = cj ? ELEMENTOS[cj.elem].cor : rar.cor;
+    const mcor = cj ? '#' + new THREE.Color(METAL_RAR[rar.id]).lerp(new THREE.Color(gcor), .3).getHexString() : METAL_RAR[rar.id];
+    return { metal: toon(mcor), escuro: toon('#' + new THREE.Color(mcor).multiplyScalar(.55).getHexString()), glow: brilho(gcor), gcor,
+      vidro: new THREE.MeshBasicMaterial({ color: new THREE.Color(gcor), transparent: true, opacity: .35, side: THREE.DoubleSide, depthWrite: false }) };
+  }
+  const brilhar = o => { o.userData.semContorno = true; return o; };
+  const LADOS = [[1, 'E'], [-1, 'D']];
+  const PECAS = {
+    cabeca(J, b, c, u, add) {
+      const R = .27, h = add(grupo(J.cabeca, 0, R * .95, .02));
+      if (b === 'Capacete de Vácuo') {
+        const casco = new THREE.Mesh(new THREE.SphereGeometry(R * 1.3, 22, 12, Math.PI / 2 + .85, Math.PI * 2 - 1.7, 0, 1.75), toon(c.metal.color.getStyle(), { side: THREE.DoubleSide })); h.add(casco);
+        h.add(brilhar(new THREE.Mesh(new THREE.SphereGeometry(R * 1.31, 18, 8, Math.PI / 2 - .85, 1.7, .35, 1.3), c.vidro)));
+        const aro = new THREE.Mesh(new THREE.TorusGeometry(R * 1.31, .02, 6, 32, Math.PI * 2 - 1.7), c.glow); aro.rotation.x = Math.PI / 2; aro.rotation.z = Math.PI / 2 + .85; aro.position.y = -R * .42; h.add(brilhar(aro));
+        const crista = brilhar(caixa(.03, .03, R * 1.6, c.glow)); crista.position.y = R * 1.3; h.add(crista);
+        for (const l of [-1, 1]) { const p = em(cil(.05, .05, .08, c.escuro, 10), l * R * 1.3, 0, 0); p.rotation.z = Math.PI / 2; h.add(p); }
+      } else if (b === 'Tiara Neural') {
+        const t = new THREE.Mesh(new THREE.TorusGeometry(R * 1.07, .024, 6, 32), c.metal); t.rotation.x = Math.PI / 2 - .3; t.position.y = R * .45; h.add(t);
+        const gema = brilhar(new THREE.Mesh(new THREE.OctahedronGeometry(.055), c.glow)); gema.scale.y = 1.5; gema.position.set(0, R * .78, R * .97); h.add(gema);
+        for (const l of [-1, 1]) { const a = brilhar(new THREE.Mesh(new THREE.ConeGeometry(.04, .2, 4), c.glow)); a.scale.z = .3; a.position.set(l * R * 1.02, R * .55, -R * .1); a.rotation.set(-.4, 0, -l * .9); h.add(a); }
+      } else if (b === 'Máscara Filtrante') {
+        h.add(new THREE.Mesh(new THREE.SphereGeometry(R * 1.05, 20, 8, Math.PI / 2 - 1.1, 2.2, 1.75, .75), toon(c.metal.color.getStyle(), { side: THREE.DoubleSide })));
+        for (const l of [-1, 1]) { const f = cil(.05, .055, .08, c.escuro, 10); f.rotation.z = Math.PI / 2; f.rotation.y = l * .6; f.position.set(l * .16, -.14, .18); h.add(f);
+          const lz = brilhar(new THREE.Mesh(new THREE.CircleGeometry(.032, 10), c.glow)); lz.position.set(l * .205, -.14, .21); lz.rotation.y = l * .9; h.add(lz); }
+      } else { // Visor Tático
+        h.add(brilhar(new THREE.Mesh(new THREE.SphereGeometry(R * 1.1, 22, 6, Math.PI / 2 - 1.15, 2.3, 1.22, .32), new THREE.MeshBasicMaterial({ color: c.glow.color, transparent: true, opacity: .7, side: THREE.DoubleSide }))));
+        for (const l of [-1, 1]) { const p = cil(.07, .07, .07, c.metal, 12); p.rotation.z = Math.PI / 2; p.position.set(l * R * 1.05, R * .08, 0); h.add(p); }
+        const an = cil(.01, .01, .3, c.escuro, 5); an.position.set(R * 1.08, R * .6, -.05); h.add(an); h.add(brilhar(em(esfera(.025, c.glow, null, 8), R * 1.08, R * .6 + .16, -.05)));
+      }
+    },
+    peito(J, b, c, u, add) {
+      const t = J.tronco;
+      if (b === 'Manto de Fase') {
+        const g = new THREE.CylinderGeometry(.24, .46, 1.05, 16, 4, true, Math.PI - 1.25, 2.5); g.translate(0, -.52, 0);
+        const capa = add(new THREE.Mesh(g, toon('#' + c.glow.color.clone().multiplyScalar(.45).getHexString(), { side: THREE.DoubleSide })));
+        capa.scale.z = .75; capa.position.set(0, .6, -.04); t.add(capa); u.extras.push({ obj: capa, tipo: 'capa' });
+        const borda = brilhar(new THREE.Mesh(new THREE.TorusGeometry(.13, .025, 6, 20), c.glow)); borda.rotation.x = Math.PI / 2; borda.position.y = .6; t.add(add(borda));
+        for (const l of [-1, 1]) t.add(add(brilhar(em(esfera(.035, c.glow, null, 8), l * .15, .56, .13))));
+        return;
+      }
+      const placa = (y, ext = 1) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.24, 18, 10, Math.PI / 2 - 1.05 * ext, 2.1 * ext, .55, 1.25), c.metal); m.scale.set(1.02, 1.05, .82); m.position.y = y; return m; };
+      if (b === 'Couraça de Titânio') {
+        t.add(add(placa(.33)));
+        t.add(add(brilhar(em(caixa(.2, .025, .02, c.glow), 0, .36, .2))));
+        for (const [l, n] of LADOS) { const o = new THREE.Mesh(new THREE.SphereGeometry(.13, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), c.metal); o.scale.set(1.1, .75, 1.1); o.position.y = .02; J['ombro' + n].add(add(o));
+          J['ombro' + n].add(add(brilhar(em(caixa(.13, .02, .02, c.glow), l * .03, .07, .11)))); }
+      } else if (b === 'Traje de Vácuo') {
+        const gola = new THREE.Mesh(new THREE.TorusGeometry(.11, .045, 8, 20), c.metal); gola.rotation.x = Math.PI / 2; gola.position.y = .6; t.add(add(gola));
+        for (const l of [-1, 1]) {
+          t.add(add(brilhar(em(caixa(.02, .3, .02, c.glow), l * .08, .3, .17))));
+          const tq = cil(.06, .06, .3, c.metal, 10); tq.position.set(l * .08, .34, -.19); t.add(add(tq));
+          t.add(add(brilhar(em(cil(.045, .045, .03, c.glow, 10), l * .08, .5, -.19))));
+        }
+      } else { // Colete Balístico
+        t.add(add(placa(.24, 1.15)));
+        for (const x of [-.09, 0, .09]) t.add(add(em(caixa(.07, .08, .04, c.escuro), x, .14, .19)));
+        t.add(add(brilhar(em(caixa(.24, .02, .02, c.glow), 0, .2, .2))));
+      }
+    },
+    manoplas(J, b, c, u, add) {
+      for (const [l, n] of LADOS) {
+        const cot = J['cotovelo' + n], mao = J['mao' + n];
+        const grande = b === 'Manoplas Hidráulicas';
+        cot.add(add(em(cil(grande ? .085 : .068, grande ? .078 : .062, .2, c.metal, 12), 0, -.17, 0)));
+        mao.add(add(esfera(grande ? .078 : .064, c.metal, [1, 1.1, .95])));
+        if (grande) { const p = brilhar(cil(.015, .015, .2, c.glow, 6)); p.position.set(l * .085, -.15, 0); cot.add(add(p)); }
+        else if (b === 'Luvas de Arco') for (const y of [-.1, -.2]) { const a = new THREE.Mesh(new THREE.TorusGeometry(.072, .012, 6, 16), c.glow); a.rotation.x = Math.PI / 2; a.position.y = y; cot.add(add(brilhar(a))); }
+        else if (b === 'Punhos de Fase') { const piv = add(grupo(mao)); const a = new THREE.Mesh(new THREE.TorusGeometry(.11, .014, 6, 20), c.glow); a.rotation.x = Math.PI / 2 - .3; piv.add(brilhar(a)); u.extras.push({ obj: piv, tipo: 'gira', vel: 4 }); }
+        else for (let i = 0; i < 3; i++) { const k = brilhar(new THREE.Mesh(new THREE.ConeGeometry(.013, .14, 5), c.glow)); k.rotation.x = Math.PI; k.position.set((i - 1) * .03, -.11, .035); mao.add(add(k)); }
+        cot.add(add(brilhar(em(caixa(.05, .02, .02, c.glow), 0, -.26, .065))));
+      }
+    },
+    pernas(J, b, c, u, add) {
+      if (b === 'Saiote de Placas') {
+        for (let i = 0; i < 5; i++) { const a = -1.1 + i * .55 + (i > 2 ? Math.PI - 1.1 : 0), p = caixa(.15, .22, .025, c.metal); const piv = grupo(J.quadril, Math.sin(a) * .24, -.02, Math.cos(a) * .21); piv.rotation.y = a; p.position.y = -.1; p.rotation.x = .18; piv.add(p); add(piv); }
+        { const a = brilhar(em(new THREE.Mesh(new THREE.TorusGeometry(.245, .015, 6, 28), c.glow), 0, -.02, 0)); a.rotation.x = Math.PI / 2; J.quadril.add(add(a)); }
+      }
+      for (const [l, n] of LADOS) {
+        const coxa = J['coxa' + n], joelho = J['joelho' + n];
+        joelho.add(add(em(esfera(.062, c.metal, [1, 1, .6]), 0, -.01, .07)));
+        if (b === 'Grevas Blindadas') { coxa.add(add(em(caixa(.15, .24, .05, c.metal), 0, -.22, .075))); joelho.add(add(em(caixa(.11, .28, .04, c.metal), 0, -.2, .065))); joelho.add(add(brilhar(em(caixa(.02, .22, .02, c.glow), 0, -.2, .09)))); }
+        else if (b === 'Calças de Fibra') { coxa.add(add(brilhar(em(caixa(.015, .4, .03, c.glow), l * .1, -.23, 0)))); joelho.add(add(brilhar(em(caixa(.015, .36, .03, c.glow), l * .075, -.2, 0)))); }
+        else if (b === 'Coxotes Servo') { const at = cil(.025, .025, .38, c.escuro, 8); at.position.set(l * .11, -.22, 0); coxa.add(add(at)); coxa.add(add(brilhar(em(esfera(.03, c.glow, null, 8), l * .11, -.03, 0)))); coxa.add(add(em(cil(.105, .1, .08, c.metal, 12), 0, -.08, 0))); }
+      }
+    },
+    botas(J, b, c, u, add) {
+      for (const [l, n] of LADOS) {
+        const j = J['joelho' + n];
+        const alto = b === 'Coturnos de Fase';
+        j.add(add(em(cil(.082, .078, alto ? .4 : .18, c.metal, 12), 0, alto ? -.28 : -.38, 0)));
+        j.add(add(em(esfera(.082, c.metal, [1, .78, 1.95]), 0, -.47, .065)));
+        j.add(add(em(caixa(.12, .035, .27, c.escuro), 0, -.53, .065)));
+        if (alto) for (const y of [-.15, -.3]) { const a = new THREE.Mesh(new THREE.TorusGeometry(.085, .012, 6, 16), c.glow); a.rotation.x = Math.PI / 2; a.position.y = y; j.add(add(brilhar(a))); }
+        else if (b === 'Botas Magnéticas') j.add(add(brilhar(em(caixa(.125, .02, .28, c.glow), 0, -.555, .065))));
+        else if (b === 'Botas de Salto') { const jt = brilhar(new THREE.Mesh(new THREE.ConeGeometry(.04, .16, 8), c.glow)); jt.position.set(0, -.5, -.1); jt.rotation.x = Math.PI + .6; j.add(add(jt)); u.extras.push({ obj: jt, tipo: 'chama' }); }
+        else { const ch = brilhar(new THREE.Mesh(new THREE.ConeGeometry(.06, .16, 8), new THREE.MeshBasicMaterial({ color: c.glow.color, transparent: true, opacity: .75 }))); ch.rotation.x = Math.PI; ch.position.set(0, -.62, .06); j.add(add(ch)); u.extras.push({ obj: ch, tipo: 'chama' }); }
+      }
+    },
+    secundaria(J, b, c, u, add, raiz) {
+      if (b === 'Escudo de Fase') {
+        const g = add(grupo(J.cotoveloE, .08, -.15, .02)); g.rotation.z = Math.PI / 2;
+        g.add(brilhar(cil(.26, .26, .02, c.vidro, 6)));
+        const aro = new THREE.Mesh(new THREE.TorusGeometry(.26, .022, 4, 6), c.metal); aro.rotation.x = Math.PI / 2; g.add(aro);
+        g.add(em(cil(.05, .05, .04, c.metal, 8), 0, .02, 0));
+      } else if (b === 'Pistola de Mão') {
+        const g = add(grupo(J.maoE)); g.add(em(caixa(.06, .2, .09, c.metal), 0, -.1, 0)); g.add(em(cil(.02, .02, .14, c.escuro, 8), 0, -.25, 0)); g.add(brilhar(em(caixa(.065, .08, .015, c.glow), 0, -.1, .05))); g.rotation.x = .15;
+      } else if (b === 'Drone Auxiliar') {
+        const d = add(grupo(raiz, -.6, 1.95, -.2)); d.add(esfera(.1, c.metal, [1, .8, 1]));
+        const an = new THREE.Mesh(new THREE.TorusGeometry(.15, .02, 6, 18), c.escuro); an.rotation.x = Math.PI / 2; d.add(an); d.add(brilhar(em(esfera(.04, c.glow, null, 8), 0, 0, .09)));
+        u.extras.push({ obj: d, tipo: 'flutua', y0: 1.95 });
+      } else { // Orbe Focal
+        const piv = add(grupo(J.maoE, 0, -.08, 0)); const o = brilhar(em(esfera(.07, c.glow, null, 12), .2, 0, 0)); piv.add(o);
+        const an = new THREE.Mesh(new THREE.TorusGeometry(.1, .01, 6, 16), c.metal); an.position.x = .2; piv.add(an);
+        u.extras.push({ obj: piv, tipo: 'gira', vel: 3 }, { obj: o, tipo: 'pulsa' });
+      }
+    },
+    modulo(J, b, c, u, add) {
+      const R = .27, h = add(grupo(J.cabeca, 0, R * .95, .02));
+      if (b === 'Processador Quântico') {
+        const piv = grupo(h, 0, R * 1.55, -.03); const a = new THREE.Mesh(new THREE.TorusGeometry(.2, .016, 6, 28), c.glow); a.rotation.x = Math.PI / 2 - .25; piv.add(brilhar(a));
+        for (let i = 0; i < 3; i++) { const k = brilhar(em(caixa(.035, .035, .035, c.glow), Math.cos(i * 2.1) * .2, 0, Math.sin(i * 2.1) * .2)); piv.add(k); }
+        u.extras.push({ obj: piv, tipo: 'gira', vel: 1.5 });
+      } else if (b === 'Mira Ocular') {
+        const lente = new THREE.Mesh(new THREE.TorusGeometry(.06, .013, 6, 18), c.metal); lente.position.set(-.1, R * .62, R * .93); h.add(lente);
+        h.add(brilhar(em(new THREE.Mesh(new THREE.CircleGeometry(.055, 16), c.vidro), -.1, R * .62, R * .935)));
+        const haste = caixa(.012, .012, .2, c.metal); haste.position.set(-.17, R * .62, R * .82); haste.rotation.y = -.5; h.add(haste);
+      } else if (b === 'Chip Tático') {
+        h.add(em(caixa(.06, .09, .09, c.metal), R * 1.02, R * .05, -.02)); const an = cil(.008, .008, .18, c.escuro, 5); an.position.set(R * 1.04, R * .4, -.04); h.add(an);
+        h.add(brilhar(em(esfera(.022, c.glow, null, 8), R * 1.04, R * .5, -.04))); h.add(brilhar(em(caixa(.065, .02, .02, c.glow), R * 1.03, R * .05, .03)));
+      } else { // Implante Neural
+        h.add(em(new THREE.Mesh(new THREE.SphereGeometry(R * 1.02, 12, 6, Math.PI * 1.5 - .5, 1, .9, .8), c.metal), 0, 0, 0));
+        for (let i = 0; i < 3; i++) h.add(brilhar(em(esfera(.022, c.glow, null, 8), -R * .98, R * (.35 - i * .2), -.02 - i * .05)));
+      }
+    },
+    nucleo(J, b, c, u, add) {
+      const t = J.tronco;
+      if (b === 'Reator de Bolso') {
+        const g = add(grupo(t, 0, .34, -.23)); g.add(cil(.09, .09, .26, c.metal, 12));
+        for (const y of [-.08, 0, .08]) { const a = new THREE.Mesh(new THREE.TorusGeometry(.092, .012, 6, 16), c.glow); a.rotation.x = Math.PI / 2; a.position.y = y; g.add(brilhar(a)); }
+        u.extras.push({ obj: g.children[2], tipo: 'pulsa' });
+      } else if (b === 'Cristal do Vazio') {
+        const k = add(brilhar(new THREE.Mesh(new THREE.OctahedronGeometry(.1), c.glow))); k.scale.y = 2; k.position.set(0, .55, -.42); t.add(k);
+        u.extras.push({ obj: k, tipo: 'flutua', y0: .55 });
+      } else if (b === 'Coração Xeno') {
+        const k = add(em(esfera(.075, toon('#8a2a4a'), [1, 1.1, .8]), 0, .38, .17)); t.add(k);
+        for (let i = 0; i < 3; i++) { const v = brilhar(caixa(.01, .09, .01, c.glow)); v.position.set((i - 1) * .05, .38 + (i % 2 ? .06 : -.06), .21); v.rotation.z = (i - 1) * .7; t.add(add(v)); }
+        u.extras.push({ obj: k, tipo: 'pulsa', vel: 6 });
+      } else { // Núcleo Estelar
+        const g = add(grupo(t, 0, .38, .19)); const a = new THREE.Mesh(new THREE.TorusGeometry(.075, .02, 6, 18), c.metal); g.add(a);
+        const e = brilhar(new THREE.Mesh(new THREE.OctahedronGeometry(.055), c.glow)); g.add(e); u.extras.push({ obj: e, tipo: 'gira', eixo: 'z', vel: 2 }, { obj: e, tipo: 'pulsa' });
+      }
+    }
+  };
+  // aplica o equipamento ao modelo (procedural: peças nos ossos; importado: só a aura de raridade)
+  function vestir(raiz, equip) {
+    const u = raiz.userData; if (!u || !u.j) return;
+    for (const o of u.equipVis || []) if (o.parent) o.parent.remove(o);
+    u.equipVis = []; u.extras = [];
+    const add = o => { u.equipVis.push(o); return o; };
+    if (u.tipo !== 'importado') {
+      const arma = equip.arma;
+      if (u.armaPadrao) u.armaPadrao.visible = !arma;
+      if (u.dronePadrao) u.dronePadrao.visible = !arma;
+      u.drone = arma ? null : u.dronePadrao; u.orbe = arma ? null : u.orbePadrao;
+      if (arma) {
+        const c = coresItem(arma), g = arma_(u, raiz, { arma: ARMA_BASE[baseDe(arma)] || 'rifle', acento: c.gcor }, c.glow);
+        add(g); if (u.drone) add(u.drone); contornar(g); if (u.drone) contornar(u.drone);
+      }
+      for (const slot in PECAS) {
+        const it = equip[slot]; if (!it) continue;
+        const antes = u.equipVis.length;
+        PECAS[slot](u.j, baseDe(it), coresItem(it), u, add, raiz);
+        for (const o of u.equipVis.slice(antes)) contornar(o);
+      }
+    }
+    // aura no chão para Lendário/Mítico (a maior raridade equipada)
+    const top = Math.max(-1, ...Object.values(equip).filter(Boolean).map(it => RARIDADES.findIndex(r => r.id === it.rar)));
+    if (top >= 4) {
+      const cor = RARIDADES[top].cor;
+      for (let i = 0; i < (top >= 5 ? 2 : 1); i++) {
+        const g = new THREE.RingGeometry(.55 + i * .2, .62 + i * .2, 40, 1, 0, Math.PI * 1.6);
+        const m = brilhar(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(cor), transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false })));
+        m.rotation.x = -Math.PI / 2; m.position.y = .03 + i * .01; raiz.add(add(m)); u.extras.push({ obj: m, tipo: 'aura', vel: i ? -1.2 : .9 });
+      }
+    }
+    return raiz;
+  }
+  function arma_(u, raiz, v, mat) { u.drone = null; u.orbe = null; return arma(u.j.maoD, v, u, mat, raiz); }
+  function animarExtras(u, dt, vel) {
+    if (!u.extras) return; const t = u.anim.t;
+    for (const e of u.extras) {
+      const o = e.obj;
+      if (e.tipo === 'gira') o.rotation[e.eixo || 'y'] += dt * (e.vel || 2);
+      else if (e.tipo === 'flutua') { o.position.y = e.y0 + Math.sin(t * 2 + o.id) * .08; o.rotation.y += dt * 1.3; }
+      else if (e.tipo === 'pulsa') o.scale.setScalar(1 + Math.sin(t * (e.vel || 4)) * .15);
+      else if (e.tipo === 'capa') o.rotation.x = .06 + vel * .45 + Math.sin(t * 2.2) * .04;
+      else if (e.tipo === 'chama') o.scale.set(1, .6 + Math.random() * .7, 1);
+      else if (e.tipo === 'aura') { o.rotation.z += dt * e.vel; o.material.opacity = .4 + Math.sin(t * 3) * .15; }
+    }
   }
 
   // ---------- animação ----------
@@ -326,6 +550,7 @@ const Modelos = (() => {
     });
     if (u.drone) { u.drone.position.y = u.drone.userData.y0 + Math.sin(a.t * 2) * .1; u.drone.rotation.y += dt * 1.5; }
     if (u.orbe) u.orbe.scale.setScalar(1 + Math.sin(a.t * 5) * .15);
+    animarExtras(u, dt, vel);
   }
   function recolorir(raiz, cor) { for (const m of raiz.userData.acentos) m.color.set(cor); }
 
@@ -455,6 +680,7 @@ const Modelos = (() => {
   function animarImportado(raiz, dt, vel, mirando) {
     const u = raiz.userData, a = u.anim, J = u.j;
     a.t += dt; a.fase += dt * 10 * vel; a.acaoT = Math.max(0, a.acaoT - dt);
+    animarExtras(u, dt, vel);
     if (u.mixer) {
       const alvo = a.acaoT > 0 && u.clips.ataque ? 'ataque' : vel > .1 && u.clips.andar ? 'andar' : 'parado';
       if (alvo !== u.clipAtual) { const de = u.clips[u.clipAtual], para = u.clips[alvo]; para.reset().play(); if (de) de.crossFadeTo(para, .2, false); u.clipAtual = alvo; }
@@ -487,5 +713,5 @@ const Modelos = (() => {
   }
 
   const animarQualquer = (r, dt, v, m) => r.userData.tipo === 'importado' ? animarImportado(r, dt, v, m) : animar(r, dt, v, m);
-  return { criar, animar: animarQualquer, acao, recolorir, toon, contornar, lerArquivo, deGLTF, relatorio };
+  return { criar, animar: animarQualquer, acao, recolorir, toon, contornar, lerArquivo, deGLTF, relatorio, vestir, baseDe };
 })();
